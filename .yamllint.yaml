@@ -8,3 +8,6 @@ rules:
   brackets: { max-spaces-inside: 1 }
 ignore: |
   gitops/charts/*/templates/
+  .terraform/
+  **/.terraform/
+  .forge/
