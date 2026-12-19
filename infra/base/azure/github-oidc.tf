@@ -92,7 +92,8 @@ data "azurerm_role_definition" "assignable" {
 }
 
 locals {
-  role_guids = join(", ", [for r in data.azurerm_role_definition.assignable : r.role_definition_id])
+  # GuidEquals needs bare GUIDs, not /subscriptions/.../roleDefinitions/<guid> paths
+  role_guids = join(", ", [for r in data.azurerm_role_definition.assignable : reverse(split("/", r.role_definition_id))[0]])
   rbac_condition = join(" AND ", [
     "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {${local.role_guids}}))",
     "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {${local.role_guids}}))",
