@@ -9,3 +9,8 @@ variable "monthly_budget" {
   type    = number
   default = 15
 }
+variable "existing_github_oidc_provider_arn" {
+  description = "ARN of a GitHub OIDC provider that already exists in the account (e.g. made for the bootstrap role). Empty = create one."
+  type        = string
+  default     = ""
+}

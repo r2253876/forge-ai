@@ -11,7 +11,8 @@ AZ_VARS=(-var "owner_email=$OWNER_EMAIL" -var "admin_ip=$ADMIN_IP" -var "github_
          -var "tf_state_storage_account=$TF_STATE_SA" -var "monthly_budget=$AZURE_BUDGET"
          -var "openai_enabled=${AZ_OPENAI_ENABLED:-true}")
 AWS_VARS=(-var "owner_email=$OWNER_EMAIL" -var "github_repo=$GITHUB_REPO" -var "region=$AWS_REGION"
-          -var "tf_state_bucket=$TF_STATE_BUCKET" -var "monthly_budget=$AWS_BUDGET")
+          -var "tf_state_bucket=$TF_STATE_BUCKET" -var "monthly_budget=$AWS_BUDGET"
+          -var "existing_github_oidc_provider_arn=${AWS_GH_OIDC_PROVIDER_ARN:-}")
 
 log "base layer (Azure)"
 tf_init_azure "$ROOT/infra/base/azure" "base-azure.tfstate"

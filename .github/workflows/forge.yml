@@ -9,11 +9,10 @@
 #            down     deletes the environment completely (Kubernetes LBs, Crossplane, Terraform, sweep)
 #   any      status   what is running
 #
-# Sign-in:
-#   base       → one-time bootstrap credentials (Owner service principal + AWS admin key), stored as
-#                secrets of the protected GitHub environment "base". The base layer creates the OIDC
-#                identities that every other run uses.
-#   lab/showcase → OIDC only (no secrets): deploy identity on environments lab / showcase / teardown.
+# Sign-in — keyless everywhere (GitHub OIDC, no passwords or access keys stored):
+#   base         → bootstrap identities that trust ONLY the protected environment "base":
+#                  Azure app "forge-bootstrap" (Owner) and AWS role "forge-bootstrap" (admin).
+#   lab/showcase → deploy identities created by the base layer (environments lab / showcase / teardown).
 name: Forge
 on:
   workflow_dispatch:
@@ -57,13 +56,13 @@ jobs:
         with: { kubelogin-version: v0.2.10 }
 
       # ---------- Azure sign-in ----------
-      - name: Azure sign-in (bootstrap service principal)
+      - name: Azure sign-in (OIDC bootstrap identity)
         if: env.BOOTSTRAP == 'true'
         uses: azure/login@v2
         with:
-          creds: >-
-            {"clientId":"${{ secrets.AZ_BOOTSTRAP_CLIENT_ID }}","clientSecret":"${{ secrets.AZ_BOOTSTRAP_CLIENT_SECRET }}",
-             "subscriptionId":"${{ vars.AZ_SUBSCRIPTION_ID }}","tenantId":"${{ vars.AZ_TENANT_ID }}"}
+          client-id: ${{ vars.AZ_BOOTSTRAP_CLIENT_ID }}
+          tenant-id: ${{ vars.AZ_TENANT_ID }}
+          subscription-id: ${{ vars.AZ_SUBSCRIPTION_ID }}
       - name: Azure sign-in (OIDC deploy identity)
         if: env.BOOTSTRAP != 'true'
         uses: azure/login@v2
@@ -73,13 +72,13 @@ jobs:
           subscription-id: ${{ vars.AZ_SUBSCRIPTION_ID }}
 
       # ---------- AWS sign-in ----------
-      - name: AWS sign-in (bootstrap key)
+      - name: AWS sign-in (OIDC bootstrap role)
         if: env.BOOTSTRAP == 'true'
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_BOOTSTRAP_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_BOOTSTRAP_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_BOOTSTRAP_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 3600
       - name: AWS sign-in (OIDC deploy role)
         if: env.BOOTSTRAP != 'true'
         uses: aws-actions/configure-aws-credentials@v4
@@ -98,8 +97,8 @@ jobs:
       - name: ${{ inputs.action }} base layer
         if: env.BOOTSTRAP == 'true'
         env:
-          ARM_CLIENT_ID: ${{ secrets.AZ_BOOTSTRAP_CLIENT_ID }}
-          ARM_CLIENT_SECRET: ${{ secrets.AZ_BOOTSTRAP_CLIENT_SECRET }}
+          ARM_USE_OIDC: "true"
+          ARM_CLIENT_ID: ${{ vars.AZ_BOOTSTRAP_CLIENT_ID }}
         run: |
           # The Key Vault firewall must let this runner in while Terraform manages the vault.
           sed -i "s#^ADMIN_IP=.*#ADMIN_IP=\"$CI_RUNNER_IP/32\"#" forge.env

@@ -11,9 +11,16 @@ locals {
 #   forge-gh-plan    pull requests only        ReadOnlyAccess + state bucket
 #   forge-gh-deploy  environments only         PowerUser + IAM limited to forge-* names
 # ---------------------------------------------------------------------------
+# One GitHub OIDC provider per AWS account. When it already exists (created by hand for the
+# keyless bootstrap role), pass its ARN in existing_github_oidc_provider_arn and it is reused.
 resource "aws_iam_openid_connect_provider" "github" {
+  count          = var.existing_github_oidc_provider_arn == "" ? 1 : 0
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
+}
+
+locals {
+  github_oidc_arn = var.existing_github_oidc_provider_arn != "" ? var.existing_github_oidc_provider_arn : aws_iam_openid_connect_provider.github[0].arn
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -25,7 +32,7 @@ data "aws_iam_policy_document" "trust" {
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
       type        = "Federated"
-      identifiers = [aws_iam_openid_connect_provider.github.arn]
+      identifiers = [local.github_oidc_arn]
     }
     condition {
       test     = "StringEquals"
