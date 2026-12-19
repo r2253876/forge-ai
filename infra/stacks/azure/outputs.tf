@@ -36,7 +36,7 @@ output "crossplane" {
   }
 }
 output "openai" {
-  value = { endpoint = local.base.openai_endpoint, deployment = local.base.openai_deployment }
+  value = { endpoint = try(local.base.openai_endpoint, ""), deployment = try(local.base.openai_deployment, "") } # empty when OpenAI is off
 }
 output "key_vault_name" { value = local.base.key_vault_name }
 output "traffic_manager_fqdn" {

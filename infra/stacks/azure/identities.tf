@@ -71,8 +71,8 @@ resource "azurerm_role_assignment" "crossplane_subnet" {
 }
 
 resource "azurerm_role_assignment" "ai_gateway_openai" {
-  count                = local.base.openai_account_id == null ? 0 : 1 # no OpenAI on a free trial
-  scope                = local.base.openai_account_id
+  count                = try(local.base.openai_account_id, null) == null ? 0 : 1 # OpenAI off: the base layer has no such output
+  scope                = try(local.base.openai_account_id, "")
   role_definition_name = "Cognitive Services OpenAI User"
   principal_id         = azurerm_user_assigned_identity.workload["ai-gateway"].principal_id
 }
