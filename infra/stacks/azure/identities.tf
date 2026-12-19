@@ -34,8 +34,10 @@ locals {
   }
 }
 
+# A fixed list of names (not local.workload_ids): the identities must not depend on the
+# clusters' OIDC issuers, because the apps and DR clusters need the argocd identity first.
 resource "azurerm_user_assigned_identity" "workload" {
-  for_each            = local.workload_ids
+  for_each            = toset(["argocd", "crossplane", "ai-gateway", "backstage"])
   name                = "id-forge-${var.mode}-${each.key}"
   location            = var.location
   resource_group_name = azurerm_resource_group.platform.name
