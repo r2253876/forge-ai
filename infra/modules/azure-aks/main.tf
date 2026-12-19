@@ -50,6 +50,8 @@ variable "log_analytics_workspace_id" {
 }
 variable "tags" { type = map(string) }
 
+data "azurerm_client_config" "current" {}
+
 resource "azurerm_user_assigned_identity" "cluster" {
   name                = "id-${var.name}-cluster"
   location            = var.location
@@ -83,6 +85,7 @@ resource "azurerm_kubernetes_cluster" "this" {
   local_account_disabled = true
   azure_active_directory_role_based_access_control {
     azure_rbac_enabled = true
+    tenant_id          = data.azurerm_client_config.current.tenant_id
   }
   oidc_issuer_enabled       = true
   workload_identity_enabled = true
