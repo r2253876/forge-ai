@@ -1,17 +1,37 @@
 #!/usr/bin/env bash
 # CI helper: write forge.env from the repository variables (passed as JSON in VARS_JSON).
+# Only the values that are unique to you are required; everything else has a default
+# here and can be overridden by adding a repository variable with the same name.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${VARS_JSON:?VARS_JSON not set}"
-KEYS=(AZ_SUBSCRIPTION_ID AZ_TENANT_ID AZ_LOCATION AZ_DR_LOCATION AZ_OPENAI_LOCATION AWS_ACCOUNT_ID AWS_REGION
-      GITHUB_REPO OWNER_EMAIL ADMIN_IP AZURE_BUDGET AWS_BUDGET FORGE_MODE
-      AZ_NODE_SIZE AZ_SPOT_SIZE LAB_SPOT_POOL AZ_MONITORING AZ_OPENAI_ENABLED FORGE_MAX_HOURS
-      AWS_GH_OIDC_PROVIDER_ARN)
+
+REQUIRED=(AZ_SUBSCRIPTION_ID AZ_TENANT_ID AWS_ACCOUNT_ID OWNER_EMAIL ADMIN_IP)
+declare -A DEFAULTS=(
+  [AZ_LOCATION]=centralindia      [AZ_DR_LOCATION]=indiasouthcentral  [AZ_OPENAI_LOCATION]=centralindia
+  [AWS_REGION]=ap-south-1         [AZURE_BUDGET]=10                   [AWS_BUDGET]=5
+  [FORGE_MODE]=lab                [AZ_NODE_SIZE]=Standard_D4as_v5     [AZ_SPOT_SIZE]=Standard_D4as_v5
+  [LAB_SPOT_POOL]=false           [AZ_MONITORING]=false               [AZ_OPENAI_ENABLED]=false
+  [FORGE_MAX_HOURS]=4
+)
+get() { jq -r --arg k "$1" '.[$k] // empty' <<<"$VARS_JSON"; }
+
 : > "$ROOT/forge.env"
-for k in "${KEYS[@]}"; do
-  v="$(jq -r --arg k "$k" '.[$k] // empty' <<<"$VARS_JSON")"
-  [ -n "$v" ] && printf '%s="%s"\n' "$k" "$v" >> "$ROOT/forge.env"
+for k in "${REQUIRED[@]}"; do
+  v="$(get "$k")"
+  [ -n "$v" ] || { echo "::error::repository variable $k is missing (Settings → Secrets and variables → Actions → Variables)"; exit 1; }
+  printf '%s="%s"\n' "$k" "$v" >> "$ROOT/forge.env"
 done
+for k in "${!DEFAULTS[@]}"; do
+  v="$(get "$k")"; printf '%s="%s"\n' "$k" "${v:-${DEFAULTS[$k]}}" >> "$ROOT/forge.env"
+done
+
+# Derived — no variables needed for these
+ACCOUNT="$(get AWS_ACCOUNT_ID)"
+printf 'GITHUB_REPO="%s"\n' "${GITHUB_REPOSITORY:?}" >> "$ROOT/forge.env"
+printf 'AWS_GH_OIDC_PROVIDER_ARN="%s"\n' \
+  "$(get AWS_GH_OIDC_PROVIDER_ARN || true)" >> "$ROOT/forge.env"
+grep -q '^AWS_GH_OIDC_PROVIDER_ARN=""' "$ROOT/forge.env" && \
+  sed -i "s#^AWS_GH_OIDC_PROVIDER_ARN=\"\"#AWS_GH_OIDC_PROVIDER_ARN=\"arn:aws:iam::${ACCOUNT}:oidc-provider/token.actions.githubusercontent.com\"#" "$ROOT/forge.env"
 # In CI the credentials come from OIDC, not from a named profile.
 echo 'AWS_PROFILE=""' >> "$ROOT/forge.env"
-[ -n "$(grep GITHUB_REPO= "$ROOT/forge.env" | cut -d'"' -f2)" ] || sed -i "s#^GITHUB_REPO=.*#GITHUB_REPO=\"${GITHUB_REPOSITORY}\"#" "$ROOT/forge.env"

@@ -42,7 +42,7 @@ jobs:
         if: steps.keep.outputs.skip == 'false'
         with:
           role-to-assume: ${{ vars.AWS_GH_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
           role-duration-seconds: 7200
       - name: Write forge.env
         if: steps.keep.outputs.skip == 'false'
