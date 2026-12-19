@@ -22,7 +22,8 @@ AZ_VARS=(-var "mode=$MODE" -var "dr_enabled=$DR" -var "istio_revision=$ISTIO_REV
          -var "owner_email=$OWNER_EMAIL" -var "admin_ip=$ADMIN_IP" -var "tf_state_storage_account=$TF_STATE_SA"
          -var "platform_vm_size=${AZ_NODE_SIZE:-Standard_D4as_v5}" -var "spot_vm_size=${AZ_SPOT_SIZE:-Standard_D4as_v5}"
          -var "lab_spot_pool=${LAB_SPOT_POOL:-true}" -var "monitoring_enabled=${AZ_MONITORING:-true}"
-         -var "extra_api_ips=$(ci_ips_json)")
+         -var "extra_api_ips=$(ci_ips_json)"
+         -var "extra_cluster_admin_ids=$(admins_json)")
 AWS_VARS=(-var "mode=$MODE" -var "region=$AWS_REGION" -var "owner_email=$OWNER_EMAIL" -var "admin_ip=$ADMIN_IP")
 
 tf_init_azure "$AZ_DIR" "stack-azure-$MODE.tfstate"

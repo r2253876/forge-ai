@@ -55,3 +55,8 @@ variable "monitoring_enabled" {
   type        = bool
   default     = true
 }
+variable "extra_cluster_admin_ids" {
+  description = "Entra object IDs (users or groups) that get AKS RBAC Cluster Admin on every cluster, e.g. your own (az ad signed-in-user show --query id -o tsv)."
+  type        = list(string)
+  default     = []
+}

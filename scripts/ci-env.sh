@@ -12,7 +12,7 @@ declare -A DEFAULTS=(
   [AWS_REGION]=ap-south-1         [AZURE_BUDGET]=10                   [AWS_BUDGET]=5
   [FORGE_MODE]=lab                [AZ_NODE_SIZE]=Standard_D4as_v5     [AZ_SPOT_SIZE]=Standard_D4as_v5
   [LAB_SPOT_POOL]=false           [AZ_MONITORING]=false               [AZ_OPENAI_ENABLED]=false
-  [FORGE_MAX_HOURS]=4
+  [FORGE_MAX_HOURS]=4              [AZ_ADMIN_OBJECT_ID]=""
 )
 get() { jq -r --arg k "$1" '.[$k] // empty' <<<"$VARS_JSON"; }
 

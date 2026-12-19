@@ -70,4 +70,12 @@ az_me() {
   export ME_ID ME_TYPE
 }
 
+# JSON list of extra cluster admins (AZ_ADMIN_OBJECT_ID, comma-separated object IDs)
+admins_json() {
+  local ids=() id
+  IFS=, read -ra raw <<<"${AZ_ADMIN_OBJECT_ID:-}"
+  for id in "${raw[@]}"; do id="${id// /}"; [ -n "$id" ] && ids+=("\"$id\""); done
+  local IFS=,; printf '[%s]' "${ids[*]}"
+}
+
 elapsed() { local s=$(( $(date +%s) - $1 )); printf '%dm%02ds' $((s/60)) $((s%60)); }

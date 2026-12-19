@@ -109,6 +109,8 @@ module "net_dr" {
 locals {
   apps_net = local.showcase ? one(module.net_apps) : module.net_platform
   law_id   = one(azurerm_log_analytics_workspace.this[*].id) # null when monitoring is off
+  # People who get cluster admin besides the pipeline (you, for kubectl / az aks command invoke)
+  extra_admins = { for i, id in var.extra_cluster_admin_ids : "admin${i}" => id if id != "" }
   # Who may reach the cluster APIs: you, plus the GitHub runner of the current CI run (if any)
   api_ips = concat([var.admin_ip], [for ip in var.extra_api_ips : can(regex("/", ip)) ? ip : "${ip}/32"])
 }
@@ -136,7 +138,7 @@ module "aks_platform" {
   resource_group_name         = azurerm_resource_group.platform.name
   subnet_id                   = module.net_platform.aks_subnet_id
   api_authorized_ip_ranges    = local.api_ips
-  cluster_admin_principal_ids = { me = local.me }
+  cluster_admin_principal_ids = merge({ me = local.me }, local.extra_admins)
   system_vm_size              = var.platform_vm_size
   spot_pool                   = local.showcase || !var.lab_spot_pool ? null : { vm_size = var.spot_vm_size, max_count = 2 }
   istio_revision              = var.istio_revision
@@ -152,10 +154,10 @@ module "aks_apps" {
   resource_group_name      = azurerm_resource_group.apps[0].name
   subnet_id                = module.net_apps[0].aks_subnet_id
   api_authorized_ip_ranges = concat(local.api_ips, ["${module.aks_platform.outbound_ip}/32"]) # you + Argo CD hub
-  cluster_admin_principal_ids = {
+  cluster_admin_principal_ids = merge({
     me     = local.me
     argocd = azurerm_user_assigned_identity.workload["argocd"].principal_id
-  }
+  }, local.extra_admins)
   system_vm_size             = "Standard_D2as_v5"
   spot_pool                  = { vm_size = var.spot_vm_size, max_count = 3 }
   istio_revision             = var.istio_revision
@@ -171,10 +173,10 @@ module "aks_dr" {
   resource_group_name      = azurerm_resource_group.dr[0].name
   subnet_id                = module.net_dr[0].aks_subnet_id
   api_authorized_ip_ranges = concat(local.api_ips, ["${module.aks_platform.outbound_ip}/32"])
-  cluster_admin_principal_ids = {
+  cluster_admin_principal_ids = merge({
     me     = local.me
     argocd = azurerm_user_assigned_identity.workload["argocd"].principal_id
-  }
+  }, local.extra_admins)
   system_vm_size = "Standard_D2as_v5"
   spot_pool      = { vm_size = var.spot_vm_size, max_count = 2 }
   istio_revision = var.istio_revision
