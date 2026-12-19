@@ -34,7 +34,7 @@ for b in $(aws s3api list-buckets --query "Buckets[?starts_with(Name, 'forge-xp-
 done
 log "AWS: load balancers and volumes left by EKS cluster forge-$MODE"
 for lb in $(aws elbv2 describe-load-balancers --query 'LoadBalancers[].LoadBalancerArn' --output text); do
-  if aws elbv2 describe-tags --resource-arns "$lb" --query 'TagDescriptions[0].Tags[]' --output text | grep -q "forge-$MODE"; then
+  if grep -q "forge-$MODE" <<<"$(aws elbv2 describe-tags --resource-arns "$lb" --query 'TagDescriptions[0].Tags[]' --output text)"; then
     FOUND=$((FOUND+1)); echo "   elb $lb"; $DELETE && aws elbv2 delete-load-balancer --load-balancer-arn "$lb"
   fi
 done

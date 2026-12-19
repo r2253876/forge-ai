@@ -20,7 +20,7 @@ up)
   docker info >/dev/null 2>&1 || die "Docker is not running"
   [[ "$GITHUB_REPO" != your-user/* ]] || die "set GITHUB_REPO in forge.env and push the repo first (make init-repo)"
   START=$(date +%s)
-  if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
+  if ! grep -qx "$CLUSTER" <<<"$(kind get clusters 2>/dev/null)"; then
     log "creating kind cluster $CLUSTER"
     kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" --wait 120s --config - <<'KIND'
 kind: Cluster
@@ -107,7 +107,7 @@ down)
   ;;
 status)
   need kind kubectl
-  if kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
+  if grep -qx "$CLUSTER" <<<"$(kind get clusters 2>/dev/null)"; then
     kind export kubeconfig --name "$CLUSTER" --kubeconfig "$KUBECONFIG" >/dev/null
     kubectl -n argocd get applications -o custom-columns=APP:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status
   else

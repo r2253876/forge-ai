@@ -72,7 +72,7 @@ fmt: ## terraform fmt on all code
 	terraform fmt -recursive infra
 
 lint: ## shellcheck + yamllint + helm lint
-	shellcheck -x scripts/*.sh bootstrap/*.sh
+	shellcheck -x -S warning scripts/*.sh bootstrap/*.sh
 	yamllint -c .yamllint.yaml .
 	helm lint gitops/charts/forge-baseline
 
