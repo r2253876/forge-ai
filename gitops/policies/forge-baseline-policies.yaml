@@ -1,0 +1,104 @@
+# Forge guard-rails, enforced by Kyverno on every cluster.
+# Phase 1 starts most rules in Audit (report, don't block). Phase 5 flips image
+# verification to Enforce once all images come from the signed CI pipeline.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: forge-disallow-latest-tag
+  annotations:
+    policies.kyverno.io/title: Disallow the latest tag
+    policies.kyverno.io/description: Every image in a tenant namespace must use a fixed tag or digest.
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: require-fixed-tag
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaceSelector: { matchExpressions: [{ key: forge.io/tenant, operator: Exists }] }
+      validate:
+        message: "Use a fixed image tag or digest, not ':latest'."
+        pattern:
+          spec:
+            containers:
+              - image: "!*:latest & *:*"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: forge-require-resources
+  annotations:
+    policies.kyverno.io/title: Require CPU and memory requests
+spec:
+  validationFailureAction: Audit
+  background: true
+  rules:
+    - name: requests-and-memory-limit
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaceSelector: { matchExpressions: [{ key: forge.io/tenant, operator: Exists }] }
+      validate:
+        message: "Set CPU/memory requests and a memory limit (OpenCost bills teams from requests)."
+        pattern:
+          spec:
+            containers:
+              - resources:
+                  requests: { cpu: "?*", memory: "?*" }
+                  limits: { memory: "?*" }
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: forge-verify-images
+  annotations:
+    policies.kyverno.io/title: Only images signed by the Forge CI
+    policies.kyverno.io/description: >-
+      Images from ghcr.io/r2253876 must carry a keyless cosign signature made by a GitHub
+      Actions workflow in r2253876/forge-ai on main. Audit now, Enforce in Phase 5.
+spec:
+  validationFailureAction: Audit
+  webhookTimeoutSeconds: 15
+  background: false
+  rules:
+    - name: keyless-github-actions
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaceSelector: { matchExpressions: [{ key: forge.io/tenant, operator: Exists }] }
+      verifyImages:
+        - imageReferences: ["ghcr.io/r2253876/*"]
+          mutateDigest: true
+          attestors:
+            - entries:
+                - keyless:
+                    issuer: https://token.actions.githubusercontent.com
+                    subjectRegExp: "^https://github.com/r2253876/forge-ai/\\.github/workflows/.+@refs/heads/main$"
+                    rekor: { url: https://rekor.sigstore.dev }
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: forge-require-owner-label
+  annotations:
+    policies.kyverno.io/title: Workloads must name their owning team
+spec:
+  validationFailureAction: Audit
+  background: true
+  rules:
+    - name: owner-label
+      match:
+        any:
+          - resources:
+              kinds: [Deployment, StatefulSet]
+              namespaceSelector: { matchExpressions: [{ key: forge.io/tenant, operator: Exists }] }
+      validate:
+        message: "Add the label forge.io/owner: <team> (used for cost and incident routing)."
+        pattern:
+          metadata:
+            labels:
+              forge.io/owner: "?*"

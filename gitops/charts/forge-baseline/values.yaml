@@ -1,0 +1,8 @@
+clusterName: local
+cloud: azure          # azure | aws | local — picks the ingress gateway (none on local)
+dr: "false"
+aiGateway:
+  azureClientId: ""
+  tenantId: ""
+tenantNamespaces: [forge-ai, team-demo]
+healthImage: nginxinc/nginx-unprivileged:1.29-alpine

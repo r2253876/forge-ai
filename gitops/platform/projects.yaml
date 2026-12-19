@@ -1,0 +1,28 @@
+# Two guard-rails: platform components may touch the whole cluster; tenant workloads may not.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "-10" }
+spec:
+  description: Forge platform components (managed by the platform team)
+  sourceRepos: ["*"]
+  destinations: [{ server: "*", namespace: "*" }]
+  clusterResourceWhitelist: [{ group: "*", kind: "*" }]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: tenants
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "-10" }
+spec:
+  description: Team workloads created from golden paths — namespaced resources only
+  sourceRepos: ["https://github.com/r2253876/*"]
+  destinations: [{ server: "*", namespace: "team-*" }]
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - { group: "", kind: ResourceQuota }
+    - { group: "", kind: LimitRange }
+    - { group: networking.k8s.io, kind: NetworkPolicy }

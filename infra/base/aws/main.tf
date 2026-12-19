@@ -1,0 +1,147 @@
+data "aws_caller_identity" "current" {}
+data "aws_partition" "current" {}
+
+locals {
+  account = data.aws_caller_identity.current.account_id
+  arn     = "arn:${data.aws_partition.current.partition}"
+}
+
+# ---------------------------------------------------------------------------
+# GitHub Actions OIDC — the same split as Azure:
+#   forge-gh-plan    pull requests only        ReadOnlyAccess + state bucket
+#   forge-gh-deploy  environments only         PowerUser + IAM limited to forge-* names
+# ---------------------------------------------------------------------------
+resource "aws_iam_openid_connect_provider" "github" {
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
+}
+
+data "aws_iam_policy_document" "trust" {
+  for_each = {
+    plan   = ["repo:${var.github_repo}:pull_request"]
+    deploy = [for e in ["lab", "showcase", "teardown"] : "repo:${var.github_repo}:environment:${e}"]
+  }
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = each.value
+    }
+  }
+}
+
+resource "aws_iam_role" "gh" {
+  for_each             = data.aws_iam_policy_document.trust
+  name                 = "forge-gh-${each.key}"
+  assume_role_policy   = each.value.json
+  max_session_duration = 7200
+}
+
+resource "aws_iam_role_policy_attachment" "plan_readonly" {
+  role       = aws_iam_role.gh["plan"].name
+  policy_arn = "${local.arn}:iam::aws:policy/ReadOnlyAccess"
+}
+
+resource "aws_iam_role_policy_attachment" "deploy_poweruser" {
+  role       = aws_iam_role.gh["deploy"].name
+  policy_arn = "${local.arn}:iam::aws:policy/PowerUserAccess"
+}
+
+data "aws_iam_policy_document" "state" {
+  statement {
+    actions   = ["s3:ListBucket"]
+    resources = ["${local.arn}:s3:::${var.tf_state_bucket}"]
+  }
+  statement {
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["${local.arn}:s3:::${var.tf_state_bucket}/*"]
+  }
+}
+
+resource "aws_iam_policy" "state" {
+  name   = "forge-tfstate-access"
+  policy = data.aws_iam_policy_document.state.json
+}
+
+resource "aws_iam_role_policy_attachment" "state" {
+  for_each   = aws_iam_role.gh
+  role       = each.value.name
+  policy_arn = aws_iam_policy.state.arn
+}
+
+# PowerUser has no IAM. EKS needs roles, so allow IAM only on forge-* names.
+data "aws_iam_policy_document" "iam_forge" {
+  statement {
+    sid = "ManageForgeIam"
+    actions = [
+      "iam:CreateRole", "iam:DeleteRole", "iam:GetRole", "iam:TagRole", "iam:UntagRole", "iam:UpdateRole",
+      "iam:UpdateAssumeRolePolicy", "iam:PassRole", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies",
+      "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:GetRolePolicy",
+      "iam:CreatePolicy", "iam:DeletePolicy", "iam:GetPolicy", "iam:GetPolicyVersion", "iam:ListPolicyVersions",
+      "iam:CreatePolicyVersion", "iam:DeletePolicyVersion", "iam:TagPolicy",
+      "iam:CreateInstanceProfile", "iam:DeleteInstanceProfile", "iam:GetInstanceProfile",
+      "iam:AddRoleToInstanceProfile", "iam:RemoveRoleFromInstanceProfile", "iam:TagInstanceProfile",
+      "iam:ListInstanceProfilesForRole",
+    ]
+    resources = [
+      "${local.arn}:iam::${local.account}:role/forge-*",
+      "${local.arn}:iam::${local.account}:policy/forge-*",
+      "${local.arn}:iam::${local.account}:instance-profile/forge-*",
+    ]
+  }
+  statement {
+    sid = "OidcProvidersForClusters"
+    actions = [
+      "iam:CreateOpenIDConnectProvider", "iam:DeleteOpenIDConnectProvider", "iam:GetOpenIDConnectProvider",
+      "iam:TagOpenIDConnectProvider", "iam:UpdateOpenIDConnectProviderThumbprint",
+      "iam:AddClientIDToOpenIDConnectProvider", "iam:ListOpenIDConnectProviders",
+    ]
+    resources = ["*"]
+  }
+  statement {
+    sid       = "ServiceLinkedRoles"
+    actions   = ["iam:CreateServiceLinkedRole"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_policy" "iam_forge" {
+  name   = "forge-deploy-iam"
+  policy = data.aws_iam_policy_document.iam_forge.json
+}
+
+resource "aws_iam_role_policy_attachment" "deploy_iam" {
+  role       = aws_iam_role.gh["deploy"].name
+  policy_arn = aws_iam_policy.iam_forge.arn
+}
+
+# ---------------------------------------------------------------------------
+# Spend guard-rail
+# ---------------------------------------------------------------------------
+resource "aws_budgets_budget" "monthly" {
+  name         = "forge-monthly"
+  budget_type  = "COST"
+  limit_amount = tostring(var.monthly_budget)
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+  dynamic "notification" {
+    for_each = { "50" = "ACTUAL", "80" = "ACTUAL", "100" = "ACTUAL", "120" = "FORECASTED" }
+    content {
+      comparison_operator        = "GREATER_THAN"
+      threshold                  = tonumber(notification.key)
+      threshold_type             = "PERCENTAGE"
+      notification_type          = notification.value
+      subscriber_email_addresses = [var.owner_email]
+    }
+  }
+}

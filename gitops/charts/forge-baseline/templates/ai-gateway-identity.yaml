@@ -1,0 +1,12 @@
+{{- if eq .Values.cloud "azure" }}
+# The AI gateway (Phase 3) runs as this service account and signs in to Azure OpenAI
+# with Workload Identity — Azure OpenAI keys are disabled in the base layer.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ai-gateway
+  namespace: forge-ai
+  annotations:
+    azure.workload.identity/client-id: {{ .Values.aiGateway.azureClientId | quote }}
+    azure.workload.identity/tenant-id: {{ .Values.aiGateway.tenantId | quote }}
+{{- end }}

@@ -1,0 +1,28 @@
+# Shared ingress: one Istio Gateway per cluster. AKS uses the add-on's external gateway,
+# EKS the gateway installed by gitops/platform/istio-eks.yaml. A local kind cluster has no
+# Istio: reach the health page there with kubectl port-forward.
+{{- if ne .Values.cloud "local" }}
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: forge
+  namespace: forge-system
+spec:
+  selector:
+    istio: {{ if eq .Values.cloud "aws" }}ingress{{ else }}aks-istio-ingressgateway-external{{ end }}
+  servers:
+    - port: { number: 80, name: http, protocol: HTTP }
+      hosts: ["*"]
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: forge-home
+  namespace: forge-system
+spec:
+  hosts: ["*"]
+  gateways: [forge]
+  http:
+    - route:
+        - destination: { host: forge-home.forge-system.svc.cluster.local, port: { number: 80 } }
+{{- end }}

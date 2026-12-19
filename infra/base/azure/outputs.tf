@@ -1,0 +1,9 @@
+output "resource_group" { value = azurerm_resource_group.base.name }
+output "key_vault_name" { value = azurerm_key_vault.base.name }
+output "key_vault_id" { value = azurerm_key_vault.base.id }
+output "openai_endpoint" { value = one(azurerm_cognitive_account.openai[*].endpoint) }
+output "openai_account_id" { value = one(azurerm_cognitive_account.openai[*].id) }
+output "openai_deployment" { value = one(azurerm_cognitive_deployment.default[*].name) }
+output "gh_plan_client_id" { value = azurerm_user_assigned_identity.gh["plan"].client_id }
+output "gh_deploy_client_id" { value = azurerm_user_assigned_identity.gh["deploy"].client_id }
+output "tenant_id" { value = data.azurerm_client_config.current.tenant_id }

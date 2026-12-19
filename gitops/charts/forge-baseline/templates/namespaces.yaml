@@ -1,0 +1,35 @@
+{{- range .Values.tenantNamespaces }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ . }}
+  labels:
+    forge.io/tenant: {{ . | quote }}
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: tenant-quota
+  namespace: {{ . }}
+spec:
+  hard:
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    limits.memory: 16Gi
+    pods: "40"
+    services.loadbalancers: "0"   # tenants never create cloud load balancers; they use the shared gateway
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: tenant-defaults
+  namespace: {{ . }}
+spec:
+  limits:
+    - type: Container
+      default: { memory: 256Mi }
+      defaultRequest: { cpu: 50m, memory: 64Mi }
+{{- end }}

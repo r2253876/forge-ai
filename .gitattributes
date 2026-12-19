@@ -1,0 +1,4 @@
+# Scripts run in bash (WSL / Git Bash / Linux / CI): keep LF line endings even on Windows.
+* text=auto eol=lf
+*.docx binary
+*.png binary

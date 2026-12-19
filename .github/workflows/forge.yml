@@ -1,0 +1,137 @@
+# Forge — the Terraform pipeline. Run it from Actions → Forge → Run workflow.
+#
+#   target   action   what happens
+#   base     plan     state storage (created if missing) + plan of the always-on base layer
+#   base     up       state storage + base layer (identities, Key Vault, budgets, optional OpenAI)
+#   base     down     deletes the base layer (state storage stays)
+#   lab /    plan     terraform plan of the environment (nothing is created)
+#   showcase up       creates the environment (Terraform + Argo CD + GitOps), ~15-25 min
+#            down     deletes the environment completely (Kubernetes LBs, Crossplane, Terraform, sweep)
+#   any      status   what is running
+#
+# Sign-in:
+#   base       → one-time bootstrap credentials (Owner service principal + AWS admin key), stored as
+#                secrets of the protected GitHub environment "base". The base layer creates the OIDC
+#                identities that every other run uses.
+#   lab/showcase → OIDC only (no secrets): deploy identity on environments lab / showcase / teardown.
+name: Forge
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [lab, showcase, base]
+        default: lab
+      action:
+        type: choice
+        options: [plan, up, down, status]
+        default: plan
+      dr:
+        description: showcase only — also the DR cluster
+        type: boolean
+        default: false
+permissions:
+  id-token: write
+  contents: read
+concurrency:
+  group: forge-${{ inputs.target }}
+  cancel-in-progress: false
+jobs:
+  run:
+    name: ${{ inputs.action }} ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: >-
+      ${{ inputs.target == 'base' && 'base'
+       || (inputs.action == 'down' && 'teardown')
+       || (inputs.action == 'status' && 'teardown')
+       || inputs.target }}
+    env:
+      BOOTSTRAP: ${{ inputs.target == 'base' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: "~1.10", terraform_wrapper: false }
+      - uses: azure/setup-helm@v4
+      - uses: azure/use-kubelogin@v1
+        with: { kubelogin-version: v0.2.10 }
+
+      # ---------- Azure sign-in ----------
+      - name: Azure sign-in (bootstrap service principal)
+        if: env.BOOTSTRAP == 'true'
+        uses: azure/login@v2
+        with:
+          creds: >-
+            {"clientId":"${{ secrets.AZ_BOOTSTRAP_CLIENT_ID }}","clientSecret":"${{ secrets.AZ_BOOTSTRAP_CLIENT_SECRET }}",
+             "subscriptionId":"${{ vars.AZ_SUBSCRIPTION_ID }}","tenantId":"${{ vars.AZ_TENANT_ID }}"}
+      - name: Azure sign-in (OIDC deploy identity)
+        if: env.BOOTSTRAP != 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZ_GH_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ vars.AZ_TENANT_ID }}
+          subscription-id: ${{ vars.AZ_SUBSCRIPTION_ID }}
+
+      # ---------- AWS sign-in ----------
+      - name: AWS sign-in (bootstrap key)
+        if: env.BOOTSTRAP == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_BOOTSTRAP_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_BOOTSTRAP_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: AWS sign-in (OIDC deploy role)
+        if: env.BOOTSTRAP != 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_GH_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 7200
+
+      - name: Write forge.env from repository variables
+        env: { VARS_JSON: "${{ toJSON(vars) }}" }
+        run: |
+          bash scripts/ci-env.sh
+          echo "CI_RUNNER_IP=$(curl -s https://checkip.amazonaws.com)" >> "$GITHUB_ENV"
+
+      # ---------- base layer ----------
+      - name: ${{ inputs.action }} base layer
+        if: env.BOOTSTRAP == 'true'
+        env:
+          ARM_CLIENT_ID: ${{ secrets.AZ_BOOTSTRAP_CLIENT_ID }}
+          ARM_CLIENT_SECRET: ${{ secrets.AZ_BOOTSTRAP_CLIENT_SECRET }}
+        run: |
+          # The Key Vault firewall must let this runner in while Terraform manages the vault.
+          sed -i "s#^ADMIN_IP=.*#ADMIN_IP=\"$CI_RUNNER_IP/32\"#" forge.env
+          case "${{ inputs.action }}" in
+            plan)   bash bootstrap/bootstrap.sh && bash scripts/base.sh plan ;;
+            up)     bash bootstrap/bootstrap.sh && bash scripts/base.sh apply | tee base-out.txt
+                    { echo "### Add these as repository variables"; echo '```'; sed -n '/Add these/,$p' base-out.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" ;;
+            down)   bash scripts/base.sh destroy ;;
+            status) bash scripts/status.sh ;;
+          esac
+
+      # ---------- environments ----------
+      - name: ${{ inputs.action }} ${{ inputs.target }}
+        if: env.BOOTSTRAP != 'true'
+        env:
+          ARM_USE_OIDC: "true"
+          ARM_CLIENT_ID: ${{ vars.AZ_GH_DEPLOY_CLIENT_ID }}
+          FORGE_REPO_TOKEN: ${{ secrets.FORGE_REPO_TOKEN }}   # only for a private repo
+        run: |
+          DR_FLAG=""; [ "${{ inputs.dr }}" = "true" ] && DR_FLAG="--dr"
+          case "${{ inputs.action }}" in
+            plan)   bash scripts/plan.sh "${{ inputs.target }}" $DR_FLAG ;;
+            up)     bash scripts/up.sh   "${{ inputs.target }}" $DR_FLAG ;;
+            down)   bash scripts/down.sh "${{ inputs.target }}" ;;
+            status) bash scripts/status.sh ;;
+          esac
+
+      - name: Keep logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: forge-logs-${{ inputs.target }}-${{ inputs.action }}
+          path: .forge/logs/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,0 +1,38 @@
+# Baseline for every cluster that runs apps (Azure apps, AWS EKS, DR; the platform cluster in lab):
+# namespaces, the AI gateway's identity, a /healthz endpoint for Traffic Manager, ingress routes.
+# Values come from the cluster's registration secret (labels + annotations) — no per-cluster files.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: forge-baseline
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "3" }
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: { forge.io/apps: "true" }
+  template:
+    metadata:
+      name: "baseline-{{ .name }}"
+    spec:
+      project: platform
+      source:
+        repoURL: https://github.com/r2253876/forge-ai.git
+        targetRevision: main
+        path: gitops/charts/forge-baseline
+        helm:
+          valuesObject:
+            clusterName: "{{ .name }}"
+            cloud: '{{ index .metadata.labels "forge.io/cloud" }}'
+            dr: '{{ eq (index .metadata.labels "forge.io/dr" | default "false") "true" }}'
+            aiGateway:
+              azureClientId: '{{ index .metadata.annotations "forge.io/ai-gateway-client-id" }}'
+              tenantId: '{{ index .metadata.annotations "forge.io/tenant-id" }}'
+      destination: { server: "{{ .server }}", namespace: forge-system }
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true]
+        retry: { limit: 10, backoff: { duration: 30s, factor: 2, maxDuration: 5m } }

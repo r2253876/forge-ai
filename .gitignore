@@ -1,0 +1,15 @@
+# Local config with your subscription / account IDs (copy forge.env.example)
+forge.env
+.forge/
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+plan.json
+crash.log
+backend.hcl
+.terraform.lock.hcl.bak
+# Kube credentials written by scripts
+kubeconfig*

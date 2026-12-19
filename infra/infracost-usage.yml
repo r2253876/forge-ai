@@ -1,0 +1,5 @@
+# Infracost usage assumptions for a demo session (per month, prorated by Infracost).
+version: 0.1
+resource_usage:
+  azurerm_log_analytics_workspace.this[0]:
+    monthly_log_data_ingestion_gb: 5

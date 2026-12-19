@@ -1,0 +1,6 @@
+apiVersion: v2
+name: forge-baseline
+description: Forge AI baseline for every apps cluster — namespaces, identities, health endpoint, ingress routes
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

@@ -1,0 +1,63 @@
+# Safety net: at 22:30 IST every night, delete any Forge environment that is still running.
+# To keep one overnight, set the repository variable FORGE_KEEP_UNTIL to a date (YYYY-MM-DD).
+name: Nightly teardown
+on:
+  schedule:
+    - cron: "0 17 * * *"   # 17:00 UTC = 22:30 IST
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+concurrency:
+  group: forge-teardown
+jobs:
+  teardown:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: teardown
+    steps:
+      - name: Skip if FORGE_KEEP_UNTIL is today or later
+        id: keep
+        run: |
+          KEEP="${{ vars.FORGE_KEEP_UNTIL }}"
+          TODAY="$(date -u +%F)"
+          if [ -n "$KEEP" ] && { [[ "$TODAY" < "$KEEP" ]] || [ "$TODAY" = "$KEEP" ]; }; then
+            echo "Keeping environments until $KEEP"; echo "skip=true" >> "$GITHUB_OUTPUT"
+          else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.keep.outputs.skip == 'false'
+      - uses: hashicorp/setup-terraform@v3
+        if: steps.keep.outputs.skip == 'false'
+        with: { terraform_version: "~1.10", terraform_wrapper: false }
+      - uses: azure/use-kubelogin@v1
+        if: steps.keep.outputs.skip == 'false'
+        with: { kubelogin-version: v0.2.10 }
+      - uses: azure/login@v2
+        if: steps.keep.outputs.skip == 'false'
+        with:
+          client-id: ${{ vars.AZ_GH_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ vars.AZ_TENANT_ID }}
+          subscription-id: ${{ vars.AZ_SUBSCRIPTION_ID }}
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: steps.keep.outputs.skip == 'false'
+        with:
+          role-to-assume: ${{ vars.AWS_GH_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 7200
+      - name: Write forge.env
+        if: steps.keep.outputs.skip == 'false'
+        env: { VARS_JSON: "${{ toJSON(vars) }}" }
+        run: bash scripts/ci-env.sh
+      - name: Delete whatever is running
+        if: steps.keep.outputs.skip == 'false'
+        env:
+          ARM_USE_OIDC: "true"
+          ARM_CLIENT_ID: ${{ vars.AZ_GH_DEPLOY_CLIENT_ID }}
+        run: |
+          CI_RUNNER_IP="$(curl -s https://checkip.amazonaws.com)"; export CI_RUNNER_IP
+          for m in lab showcase; do
+            RGS=$(az group list --query "[?starts_with(name, 'rg-forge-$m-')].name" -o tsv)
+            EKS=$(aws eks list-clusters --query "clusters[?@=='forge-$m']" --output text)
+            if [ -n "$RGS$EKS" ]; then echo "::warning::$m was still running — deleting it"; bash scripts/down.sh "$m"
+            else echo "$m: nothing running"; fi
+          done

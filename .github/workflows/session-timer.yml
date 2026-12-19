@@ -1,0 +1,69 @@
+# Every hour: delete any Forge environment that has run longer than its time limit
+# (tag forge-max-hours on rg-forge-<mode>-platform, set by make up; default 4 h).
+# Extend a session:  make extend MODE=lab HOURS=2      Skip all: repo variable FORGE_KEEP_UNTIL=YYYY-MM-DD
+name: Session timer
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+concurrency:
+  group: forge-teardown
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: teardown
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZ_GH_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ vars.AZ_TENANT_ID }}
+          subscription-id: ${{ vars.AZ_SUBSCRIPTION_ID }}
+      - name: Find expired sessions
+        id: find
+        run: |
+          KEEP="${{ vars.FORGE_KEEP_UNTIL }}"; TODAY="$(date -u +%F)"
+          if [ -n "$KEEP" ] && { [[ "$TODAY" < "$KEEP" ]] || [ "$TODAY" = "$KEEP" ]; }; then
+            echo "FORGE_KEEP_UNTIL=$KEEP — nothing deleted"; echo "expired=" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          NOW=$(date -u +%s); EXPIRED=""
+          for m in lab showcase; do
+            RG="rg-forge-$m-platform"
+            az group show -n "$RG" >/dev/null 2>&1 || { echo "$m: off"; continue; }
+            S=$(az group show -n "$RG" --query 'tags."forge-started"' -o tsv)
+            H=$(az group show -n "$RG" --query 'tags."forge-max-hours"' -o tsv)
+            if [ -z "$S" ]; then echo "$m: running without a timer (still starting?) — nightly teardown covers it"; continue; fi
+            AGE=$(( (NOW - S) / 60 )); LIMIT=$(( ${H:-4} * 60 ))
+            echo "$m: running ${AGE} min, limit ${LIMIT} min"
+            [ "$AGE" -ge "$LIMIT" ] && EXPIRED="$EXPIRED $m"
+          done
+          echo "expired=${EXPIRED# }" >> "$GITHUB_OUTPUT"
+      - uses: hashicorp/setup-terraform@v3
+        if: steps.find.outputs.expired != ''
+        with: { terraform_version: "~1.10", terraform_wrapper: false }
+      - uses: azure/use-kubelogin@v1
+        if: steps.find.outputs.expired != ''
+        with: { kubelogin-version: v0.2.10 }
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: steps.find.outputs.expired != ''
+        with:
+          role-to-assume: ${{ vars.AWS_GH_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 7200
+      - name: Delete expired sessions
+        if: steps.find.outputs.expired != ''
+        env:
+          VARS_JSON: "${{ toJSON(vars) }}"
+          ARM_USE_OIDC: "true"
+          ARM_CLIENT_ID: ${{ vars.AZ_GH_DEPLOY_CLIENT_ID }}
+        run: |
+          bash scripts/ci-env.sh
+          CI_RUNNER_IP="$(curl -s https://checkip.amazonaws.com)"; export CI_RUNNER_IP
+          for m in ${{ steps.find.outputs.expired }}; do
+            echo "::warning::$m passed its time limit — deleting it"
+            bash scripts/down.sh "$m"
+          done

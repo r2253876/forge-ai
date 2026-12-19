@@ -1,0 +1,48 @@
+# AKS clusters get Istio from the managed add-on. EKS gets the same Istio from upstream charts,
+# so both clouds speak the same mesh language (Gateway, VirtualService, mTLS, canary routing).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: istio-eks
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - clusters:
+              selector:
+                matchLabels: { forge.io/cloud: aws }
+          - list:
+              elements:
+                - { component: base, chart: base, namespace: istio-system, values: "{}" }
+                - { component: istiod, chart: istiod, namespace: istio-system, values: '{"pilot":{"resources":{"requests":{"cpu":"50m","memory":"256Mi"}}}}' }
+                - component: ingress
+                  chart: gateway
+                  namespace: istio-ingress
+                  values: >-
+                    {"name":"istio-ingress","labels":{"istio":"ingress"},
+                     "service":{"type":"LoadBalancer","loadBalancerClass":"eks.amazonaws.com/nlb",
+                       "annotations":{"service.beta.kubernetes.io/aws-load-balancer-scheme":"internet-facing"}}}
+  template:
+    metadata:
+      name: "istio-{{ .component }}-{{ .name }}"
+    spec:
+      project: platform
+      source:
+        repoURL: https://istio-release.storage.googleapis.com/charts
+        chart: "{{ .chart }}"
+        targetRevision: 1.32.0
+        helm:
+          values: "{{ .values }}"
+      destination: { server: "{{ .server }}", namespace: "{{ .namespace }}" }
+      ignoreDifferences:
+        - group: admissionregistration.k8s.io
+          kind: ValidatingWebhookConfiguration
+          jsonPointers: [/webhooks/0/failurePolicy]
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true, ServerSideApply=true]
+        retry: { limit: 10, backoff: { duration: 30s, factor: 2, maxDuration: 5m } }
