@@ -48,24 +48,24 @@ jobs:
     env:
       BOOTSTRAP: ${{ inputs.target == 'base' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
         with: { terraform_version: "~1.10", terraform_wrapper: false }
-      - uses: azure/setup-helm@v4
-      - uses: azure/use-kubelogin@v1
+      - uses: azure/setup-helm@v5
+      - uses: azure/use-kubelogin@v1.3
         with: { kubelogin-version: v0.2.10 }
 
       # ---------- Azure sign-in ----------
       - name: Azure sign-in (OIDC bootstrap identity)
         if: env.BOOTSTRAP == 'true'
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ vars.AZ_BOOTSTRAP_CLIENT_ID }}
           tenant-id: ${{ vars.AZ_TENANT_ID }}
           subscription-id: ${{ vars.AZ_SUBSCRIPTION_ID }}
       - name: Azure sign-in (OIDC deploy identity)
         if: env.BOOTSTRAP != 'true'
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ vars.AZ_GH_DEPLOY_CLIENT_ID }}
           tenant-id: ${{ vars.AZ_TENANT_ID }}
@@ -74,14 +74,14 @@ jobs:
       # ---------- AWS sign-in ----------
       - name: AWS sign-in (OIDC bootstrap role)
         if: env.BOOTSTRAP == 'true'
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_BOOTSTRAP_ROLE_ARN || format('arn:aws:iam::{0}:role/forge-bootstrap', vars.AWS_ACCOUNT_ID) }}
           aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
           role-duration-seconds: 3600
       - name: AWS sign-in (OIDC deploy role)
         if: env.BOOTSTRAP != 'true'
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_GH_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
@@ -128,7 +128,7 @@ jobs:
 
       - name: Keep logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: forge-logs-${{ inputs.target }}-${{ inputs.action }}
           path: .forge/logs/

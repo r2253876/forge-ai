@@ -20,13 +20,15 @@ resource "aws_iam_openid_connect_provider" "github" {
 }
 
 locals {
-  github_oidc_arn = var.existing_github_oidc_provider_arn != "" ? var.existing_github_oidc_provider_arn : aws_iam_openid_connect_provider.github[0].arn
+  # GitHub sends either repo:<owner>/<repo>:... or the ID-based repo:<owner>@<id>/<repo>@<id>:...
+  subject_prefixes = distinct(concat(["repo:${var.github_repo}"], var.github_oidc_subject_prefixes))
+  github_oidc_arn  = var.existing_github_oidc_provider_arn != "" ? var.existing_github_oidc_provider_arn : aws_iam_openid_connect_provider.github[0].arn
 }
 
 data "aws_iam_policy_document" "trust" {
   for_each = {
-    plan   = ["repo:${var.github_repo}:pull_request"]
-    deploy = [for e in ["lab", "showcase", "teardown"] : "repo:${var.github_repo}:environment:${e}"]
+    plan   = [for p in local.subject_prefixes : "${p}:pull_request"]
+    deploy = flatten([for p in local.subject_prefixes : [for e in ["lab", "showcase", "teardown"] : "${p}:environment:${e}"]])
   }
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]

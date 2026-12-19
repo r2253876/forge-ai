@@ -14,3 +14,8 @@ variable "existing_github_oidc_provider_arn" {
   type        = string
   default     = ""
 }
+variable "github_oidc_subject_prefixes" {
+  description = "Extra GitHub OIDC subject prefixes to trust besides repo:<owner>/<repo>, e.g. the ID-based form repo:<owner>@<owner-id>/<repo>@<repo-id> that GitHub now sends. Set by the pipeline."
+  type        = list(string)
+  default     = []
+}

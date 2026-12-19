@@ -17,8 +17,8 @@ jobs:
     timeout-minutes: 90
     environment: teardown
     steps:
-      - uses: actions/checkout@v4
-      - uses: azure/login@v2
+      - uses: actions/checkout@v7
+      - uses: azure/login@v3
         with:
           client-id: ${{ vars.AZ_GH_DEPLOY_CLIENT_ID }}
           tenant-id: ${{ vars.AZ_TENANT_ID }}
@@ -42,13 +42,13 @@ jobs:
             [ "$AGE" -ge "$LIMIT" ] && EXPIRED="$EXPIRED $m"
           done
           echo "expired=${EXPIRED# }" >> "$GITHUB_OUTPUT"
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         if: steps.find.outputs.expired != ''
         with: { terraform_version: "~1.10", terraform_wrapper: false }
-      - uses: azure/use-kubelogin@v1
+      - uses: azure/use-kubelogin@v1.3
         if: steps.find.outputs.expired != ''
         with: { kubelogin-version: v0.2.10 }
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         if: steps.find.outputs.expired != ''
         with:
           role-to-assume: ${{ vars.AWS_GH_DEPLOY_ROLE_ARN }}

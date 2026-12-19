@@ -3,16 +3,20 @@
 #   scripts/base.sh apply | plan | destroy
 # destroy removes the base layer (identities, Key Vault, Azure OpenAI, budgets); state storage stays.
 source "$(dirname "$0")/lib.sh"
+# ID-based OIDC subject prefix (written by ci-env.sh in CI; empty on a laptop)
+prefixes_json() { [ -n "${GH_OIDC_SUBJECT_PREFIX:-}" ] && printf '["%s"]' "$GH_OIDC_SUBJECT_PREFIX" || printf '[]'; }
 need terraform az aws
 ACTION="${1:-apply}"
 
 AZ_VARS=(-var "owner_email=$OWNER_EMAIL" -var "admin_ip=$ADMIN_IP" -var "github_repo=$GITHUB_REPO"
          -var "location=$AZ_LOCATION" -var "openai_location=$AZ_OPENAI_LOCATION"
          -var "tf_state_storage_account=$TF_STATE_SA" -var "monthly_budget=$AZURE_BUDGET"
-         -var "openai_enabled=${AZ_OPENAI_ENABLED:-true}")
+         -var "openai_enabled=${AZ_OPENAI_ENABLED:-true}"
+         -var "github_oidc_subject_prefixes=$(prefixes_json)")
 AWS_VARS=(-var "owner_email=$OWNER_EMAIL" -var "github_repo=$GITHUB_REPO" -var "region=$AWS_REGION"
           -var "tf_state_bucket=$TF_STATE_BUCKET" -var "monthly_budget=$AWS_BUDGET"
-          -var "existing_github_oidc_provider_arn=${AWS_GH_OIDC_PROVIDER_ARN:-}")
+          -var "existing_github_oidc_provider_arn=${AWS_GH_OIDC_PROVIDER_ARN:-}"
+          -var "github_oidc_subject_prefixes=$(prefixes_json)")
 
 log "base layer (Azure)"
 tf_init_azure "$ROOT/infra/base/azure" "base-azure.tfstate"

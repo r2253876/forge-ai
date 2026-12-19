@@ -33,5 +33,8 @@ printf 'AWS_GH_OIDC_PROVIDER_ARN="%s"\n' \
   "$(get AWS_GH_OIDC_PROVIDER_ARN || true)" >> "$ROOT/forge.env"
 grep -q '^AWS_GH_OIDC_PROVIDER_ARN=""' "$ROOT/forge.env" && \
   sed -i "s#^AWS_GH_OIDC_PROVIDER_ARN=\"\"#AWS_GH_OIDC_PROVIDER_ARN=\"arn:aws:iam::${ACCOUNT}:oidc-provider/token.actions.githubusercontent.com\"#" "$ROOT/forge.env"
+# GitHub's ID-based OIDC subject: repo:<owner>@<owner-id>/<repo>@<repo-id>
+printf 'GH_OIDC_SUBJECT_PREFIX="repo:%s@%s/%s@%s"\n' "${GITHUB_REPOSITORY_OWNER:?}" "${GITHUB_REPOSITORY_OWNER_ID:?}" \
+  "${GITHUB_REPOSITORY#*/}" "${GITHUB_REPOSITORY_ID:?}" >> "$ROOT/forge.env"
 # In CI the credentials come from OIDC, not from a named profile.
 echo 'AWS_PROFILE=""' >> "$ROOT/forge.env"

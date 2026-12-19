@@ -17,6 +17,8 @@ data "azurerm_storage_account" "state" {
 
 locals {
   issuer = "https://token.actions.githubusercontent.com"
+  # GitHub sends either repo:<owner>/<repo>:... or the ID-based repo:<owner>@<id>/<repo>@<id>:...
+  subject_prefixes = distinct(concat(["repo:${var.github_repo}"], var.github_oidc_subject_prefixes))
   identities = {
     plan   = ["pull_request"]
     deploy = ["environment:lab", "environment:showcase", "environment:teardown"]
@@ -47,16 +49,18 @@ resource "azurerm_user_assigned_identity" "gh" {
 
 resource "azurerm_federated_identity_credential" "gh" {
   for_each = merge([
-    for id, subjects in local.identities : {
-      for s in subjects : "${id}|${s}" => { id = id, subject = s }
-    }
+    for id, subjects in local.identities : merge([
+      for pi, prefix in local.subject_prefixes : {
+        for s in subjects : "${id}|${pi}|${s}" => { id = id, subject = "${prefix}:${s}", short = s, pi = pi }
+      }
+    ]...)
   ]...)
-  name                = replace(replace("gh-${each.value.subject}", ":", "-"), "/", "-")
+  name                = replace(replace("gh-${each.value.short}-${each.value.pi}", ":", "-"), "/", "-")
   resource_group_name = azurerm_resource_group.base.name
   parent_id           = azurerm_user_assigned_identity.gh[each.value.id].id
   audience            = ["api://AzureADTokenExchange"]
   issuer              = local.issuer
-  subject             = "repo:${var.github_repo}:${each.value.subject}"
+  subject             = each.value.subject
 }
 
 # --- plan identity: read only ---
