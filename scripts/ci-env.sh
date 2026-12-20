@@ -26,7 +26,9 @@ for k in "${REQUIRED[@]}"; do
   printf '%s="%s"\n' "$k" "$v" >> "$ROOT/forge.env"
 done
 for k in "${!DEFAULTS[@]}"; do
-  v="$(get "$k")"; printf '%s="%s"\n' "$k" "${v:-${DEFAULTS[$k]}}" >> "$ROOT/forge.env"
+  v="$(get "$k" | tr -d '[:space:]')"
+  case "${v,,}" in true|yes|on|1) [[ "${DEFAULTS[$k]}" =~ ^(true|false)$ ]] && v=true ;; false|no|off|0) [[ "${DEFAULTS[$k]}" =~ ^(true|false)$ ]] && v=false ;; esac
+  printf '%s="%s"\n' "$k" "${v:-${DEFAULTS[$k]}}" >> "$ROOT/forge.env"
 done
 
 # Derived — no variables needed for these

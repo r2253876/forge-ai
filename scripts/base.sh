@@ -7,6 +7,11 @@ source "$(dirname "$0")/lib.sh"
 prefixes_json() { [ -n "${GH_OIDC_SUBJECT_PREFIX:-}" ] && printf '["%s"]' "$GH_OIDC_SUBJECT_PREFIX" || printf '[]'; }
 need terraform az aws
 ACTION="${1:-apply}"
+if [ "${AZ_OPENAI_ENABLED:-true}" = "true" ]; then
+  log "Azure OpenAI: ENABLED - ${AZ_OPENAI_MODEL:-gpt-5-mini} ${AZ_OPENAI_MODEL_VERSION:-2025-08-07} in ${AZ_OPENAI_LOCATION}"
+else
+  log "Azure OpenAI: disabled (set repository variable AZ_OPENAI_ENABLED=true to create it)"
+fi
 
 AZ_VARS=(-var "owner_email=$OWNER_EMAIL" -var "admin_ip=$ADMIN_IP" -var "github_repo=$GITHUB_REPO"
          -var "location=$AZ_LOCATION" -var "openai_location=$AZ_OPENAI_LOCATION"
