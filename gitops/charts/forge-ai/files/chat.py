@@ -3,6 +3,7 @@ Served at http://<ingress-ip>/ai . Pure Python standard library."""
 import http.server
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 
@@ -162,6 +163,39 @@ td a{color:#a5b4fc;text-decoration:none}td a:hover{text-decoration:underline}
 .fine{font-size:11.5px;color:var(--muted);margin-top:10px;line-height:1.5}
 .sshead{display:flex;align-items:flex-start;gap:20px}.sshead .btn{margin-left:auto;white-space:nowrap;flex:none;margin-top:6px}
 .from{font-size:12px;color:var(--ok);margin-top:2px}
+#ss{padding:18px 20px 24px}
+.sshead h2{font-size:24px;margin:0 0 4px}.sshead p{margin:0 0 14px;font-size:14px}
+.ask{border:1px solid rgba(124,108,255,.35);border-radius:20px;padding:14px;background:linear-gradient(135deg,rgba(124,108,255,.14),rgba(34,211,238,.07));box-shadow:0 14px 40px rgba(0,0,0,.3)}
+.askbox{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 14px;border-radius:14px;background:rgba(7,10,23,.75);border:1px solid var(--line)}
+.askbox:focus-within{border-color:rgba(124,108,255,.8);box-shadow:0 0 0 4px rgba(124,108,255,.15)}
+.askbox input{flex:1;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:15.5px;padding:9px 0}
+.askbox input::placeholder{color:#6b74a0}.spark{font-size:18px}
+.askrow{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+.chips2{display:flex;gap:8px;flex-wrap:wrap;flex:1}
+.chips2 button{all:unset;cursor:pointer;font-size:12.5px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:#c9cff0;background:rgba(255,255,255,.04);transition:.15s}
+.chips2 button:hover{border-color:rgba(124,108,255,.6);color:#fff}
+.askmsg{font-size:13px;margin-top:8px;color:var(--muted);min-height:0}.askmsg:empty{display:none}.askmsg.err{color:#fca5a5}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.kpis div{border:1px solid var(--line);border-radius:14px;padding:10px 14px;background:var(--panel);backdrop-filter:blur(10px)}
+.kpis span{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.6px}
+.kpis b{display:inline-block;font-size:21px;margin:3px 10px 0 0;letter-spacing:-.3px;font-variant-numeric:tabular-nums}.kpis small{color:var(--muted);font-size:12px}
+.res{margin-top:16px}.res h3{margin-bottom:8px}
+th,td{padding:9px 12px}
+.planned{margin:0 0 12px;padding:10px 12px;border-radius:12px;border:1px solid rgba(124,108,255,.4);background:rgba(124,108,255,.1);font-size:13px;line-height:1.5}
+.planned:empty{display:none}
+.dlg{padding:20px 22px;max-height:94vh;overflow-y:auto}.dlg h3{font-size:18px}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin:0 0 12px}.sum div{font-size:13px;border-bottom:1px dashed var(--line);padding:5px 0}
+.sum div span{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+.big3{margin-top:8px}.big3 div{padding:8px 12px}.big3 b{font-size:17px}
+.bill td,.bill th{padding:6px 0}
+@media(max-height:820px){.hero{padding-top:2vh}.hero h1{font-size:clamp(28px,4.2vw,42px);margin-bottom:10px}.hero p{margin-bottom:18px}.badge{margin-bottom:12px}.feats{margin-top:18px}.card{padding:12px 16px}}
+@media(max-width:800px){.kpis{grid-template-columns:1fr}.sum{grid-template-columns:1fr}}
+.dlg{width:min(880px,95vw)}
+.cols{display:grid;grid-template-columns:1fr 1.15fr;gap:18px;align-items:start}
+.cols .sum{grid-template-columns:1fr;margin:0}
+.dlg .row{position:sticky;bottom:-20px;background:linear-gradient(180deg,rgba(15,21,48,0),#0f1530 30%);padding:14px 0 6px;margin-top:10px}
+.steps{margin-bottom:12px}.dlg>div>p.muted{margin-bottom:12px}
+@media(max-width:800px){.cols{grid-template-columns:1fr}}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:12px;background:#151c3d;border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.5);font-size:14px;z-index:20;animation:in .25s}
 @media(max-width:1100px){.cat{grid-template-columns:repeat(2,1fr)}}@media(max-width:900px){.cat{grid-template-columns:1fr}.costbar{grid-template-columns:1fr}.tabs{margin-left:8px}}
 @media(max-width:640px){.sugg{grid-template-columns:1fr}.chip:not(.newchat){display:none}.feats{display:none}.below .sp{display:none}header{padding:12px 16px}}
@@ -176,14 +210,16 @@ td a{color:#a5b4fc;text-decoration:none}td a:hover{text-decoration:underline}
 <button id="send" title="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
 <div class="below"><span>Team AI budget today</span><div class="bar"><div id="bar"></div></div><span id="left"></span><span class="sp">Enter to send · Shift+Enter for a new line</span></div></footer></div>
 <div class="view" id="v-ss" hidden><div id="ss"><div class="wrap">
-<div class="sshead"><div><h2>Self-service</h2><p>Golden paths with guardrails built in: pick what you need in Azure or AWS, see the cost up front, and Pathwright builds it. Keyless and private by default. Prices are estimates at list price.</p></div><button class="btn" id="newres">＋ New resource</button></div>
-<div class="filters" id="filters"></div><div class="cat" id="cat"></div>
-<div class="costbar"><div class="kpi"><span>Running cost now</span><b id="k-hour">$0.000/h</b><small id="k-month">≈ $0 / month if left on</small></div>
-<div class="kpi"><span>Spent so far</span><b id="k-sofar">$0.00</b><small>since each resource was created</small></div>
-<div class="kpi"><span>Resources</span><b id="k-count">0</b><small id="k-split">across Azure, AWS and Kubernetes</small></div></div>
+<div class="sshead"><div><h2>Self-service</h2><p>Describe what you need, or build it step by step. Only approved regions and sizes; you see the cost before anything is created.</p></div></div>
+<div class="ask"><div class="askbox"><span class="spark">✨</span><input id="ask" placeholder="e.g. Create 1 small VM for team payments" autocomplete="off" maxlength="300"><button class="btn" id="askgo">Plan it</button></div>
+<div class="askrow"><div class="chips2" id="chips2"></div><button class="btn ghost" id="newres">＋ Build manually</button></div><div class="askmsg" id="askmsg"></div></div>
+<div class="kpis"><div><span>Running cost now</span><b id="k-hour">$0.000/h</b><small id="k-month">≈ $0 / month if left on</small></div>
+<div><span>Spent so far</span><b id="k-sofar">$0.00</b><small>since each resource was created</small></div>
+<div><span>Resources</span><b id="k-count">0</b><small id="k-split">Azure 0 · AWS 0 · Kubernetes 0</small></div></div>
 <div id="warn"></div>
 <div class="res"><h3>Your resources <small id="rescount"></small></h3><div id="restable"><div class="empty">Loading…</div></div></div>
 </div></div></div>
+
 <div class="modal" id="modal" hidden><div class="dlg">
 <div class="steps"><span id="s1"><b>1</b>Configure</span><span id="s2"><b>2</b>Review cost &amp; confirm</span></div>
 <div id="w1"><h3>New resource</h3><p class="muted">Choose what to create. Only approved regions and sizes are offered.</p>
@@ -196,9 +232,9 @@ td a{color:#a5b4fc;text-decoration:none}td a:hover{text-decoration:underline}
 <div class="gets" id="f-gets"></div><div class="msg2" id="m-err"></div>
 <div class="row"><button class="btn ghost" id="m-cancel">Cancel</button><button class="btn" id="m-next">Review cost →</button></div></div>
 <div id="w2" hidden><h3>Review and confirm</h3><p class="muted">Nothing is created until you confirm.</p>
-<table class="sum" id="r-sum"></table><div class="bill" id="r-bill"></div>
-<div class="fine" id="r-fine"></div><div class="msg2" id="m-err2"></div>
-<div class="row"><button class="btn ghost" id="m-back">← Back</button><button class="btn" id="m-ok">Confirm &amp; create</button></div></div>
+<div class="planned" id="r-plan"></div><div class="cols"><div class="sum" id="r-sum"></div><div><div class="bill" id="r-bill"></div>
+<div class="fine" id="r-fine"></div></div></div><div class="msg2" id="m-err2"></div>
+<div class="row"><button class="btn ghost" id="m-back">← Edit</button><button class="btn" id="m-ok">Confirm &amp; create</button></div></div>
 </div></div>
 
 <template id="welcome"><div class="hero" id="hero"><div class="badge">✨ Pathwright Copilot</div>
@@ -245,20 +281,28 @@ send.onclick=()=>ask();
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>show(t.dataset.v));
 function show(v){document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.v===v));
  document.getElementById('v-chat').hidden=v!=='chat';document.getElementById('v-ss').hidden=v!=='ss';
- document.getElementById('new').style.visibility=v==='chat'?'visible':'hidden';if(v==='ss'){loadCatalog();refresh()}else q.focus()}
+ document.getElementById('new').style.visibility=v==='chat'?'visible':'hidden';if(v==='ss'){loadCatalog();refresh();setTimeout(()=>$('ask').focus(),50)}else q.focus()}
 // ---------- self-service ----------
-let CAT=[],LIMITS={},RES=[],timer=null,pending=null,FILTER='All',REGIONS={};
+const $=id=>document.getElementById(id);
+let CAT=[],LIMITS={},RES=[],timer=null;
 const TYPE={team:'Team space',storage:'Storage account',postgres:'PostgreSQL',vm:'Virtual machine',s3:'S3 bucket',dynamodb:'DynamoDB table',rds:'RDS PostgreSQL',ec2:'EC2 instance'};
 const ICON={team:'🧩',storage:'🗄️',postgres:'🐘',vm:'🖥️',s3:'🪣',dynamodb:'⚡',rds:'🐘',ec2:'🖥️'};
 const money=(v,d=2)=>'$'+(+v||0).toFixed(d);
 async function api(method,path,body){const r=await fetch('/ai/api'+path,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
  const d=await r.json().catch(()=>({error:'Unexpected response ('+r.status+')'}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
-async function loadCatalog(){if(CAT.length)return;try{const d=await api('GET','/catalog');CAT=d.catalog;LIMITS=d.limits;
- document.getElementById('filters').innerHTML=['All','Azure','AWS','Kubernetes'].map(f=>'<button class="fbtn'+(f===FILTER?' on':'')+'" data-f="'+f+'">'+f+'</button>').join('');
- document.querySelectorAll('.fbtn').forEach(b=>b.onclick=()=>{FILTER=b.dataset.f;document.querySelectorAll('.fbtn').forEach(x=>x.classList.toggle('on',x===b));renderCat()});renderCat()}
- catch(e){document.getElementById('cat').innerHTML='<div class="empty err">Self-service is not available: '+esc(e.message)+'</div>'}}
-function renderCat(){document.getElementById('cat').innerHTML=CAT.filter(c=>FILTER==='All'||c.cloud===FILTER).map(c=>'<div class="item'+(c.available?'':' off')+'"><div class="top"><div class="big">'+c.icon+'</div><div><h3>'+esc(c.title)+'</h3><div class="from">'+(c.from_hour?'from '+money(c.from_hour,3)+'/hour':c.type==='team'?'Free':'≈ $0 when idle')+'</div></div><span class="cloud '+c.cloud+'">'+c.cloud+'</span></div><p>'+esc(c.summary)+'</p><ul>'+c.includes.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>'+(c.available?'<div class="muted" style="font-size:12px;color:var(--muted)">Ready in '+esc(c.eta)+' · '+c.options.length+' size'+(c.options.length>1?'s':'')+' · '+c.regions.length+' region'+(c.regions.length>1?'s':'')+'</div><button class="btn" data-t="'+c.type+'">Configure</button>':'<div class="note">'+esc(c.unavailable_reason||'Not available')+'</div><button class="btn" disabled>Configure</button>')+'</div>').join('');
- document.querySelectorAll('#cat .btn[data-t]').forEach(b=>b.onclick=()=>openCreate(b.dataset.t))}
+async function loadCatalog(){if(CAT.length)return;try{const d=await api('GET','/catalog');CAT=d.catalog;LIMITS=d.limits}
+ catch(e){$('askmsg').className='askmsg err';$('askmsg').textContent='Self-service is not available: '+e.message}}
+const EXAMPLES=['Create 1 small VM for team-demo','An S3 bucket for team-demo','Small PostgreSQL database in Azure','EC2 t3.micro in AWS','New team space called payments','DynamoDB table, on-demand'];
+$('chips2').innerHTML=EXAMPLES.map(e=>'<button>'+esc(e)+'</button>').join('');
+document.querySelectorAll('#chips2 button').forEach(b=>b.onclick=()=>{$('ask').value=b.textContent;planIt()});
+$('ask').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();planIt()}});
+async function planIt(){const text=$('ask').value.trim();if(!text)return $('ask').focus();const go=$('askgo'),msg=$('askmsg');
+ go.disabled=true;go.textContent='Planning…';msg.className='askmsg';msg.textContent='✨ Working out the best match…';
+ try{await loadCatalog();const r=await fetch('/ai/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
+  const d=await r.json();if(!r.ok||d.error)throw new Error(d.error||'Could not plan that');
+  msg.textContent='';await openCreate(d.plan.type,{...d.plan,text,source:d.source})}
+ catch(e){msg.className='askmsg err';msg.textContent='⚠️ '+e.message}finally{go.disabled=false;go.textContent='Plan it'}}
+$('askgo').onclick=planIt;
 async function refresh(){clearTimeout(timer);try{const d=await api('GET','/resources');RES=d.resources;renderRes(d)}catch(e){document.getElementById('restable').innerHTML='<div class="empty err">'+esc(e.message)+'</div>'}
  if(!document.getElementById('v-ss').hidden)timer=setTimeout(refresh,RES.some(r=>r.status==='Creating'||r.status==='Deleting')?5000:15000)}
 function ago(t){if(!t)return'';const s=(Date.now()-Date.parse(t))/1000;return isNaN(s)?'':s<60?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':Math.round(s/86400)+' d ago'}
@@ -270,14 +314,15 @@ function renderRes(d){const T=d.totals||{};document.getElementById('k-hour').tex
  if(!RES.length){document.getElementById('restable').innerHTML='<div class="empty">Nothing yet. Create a team space to get started.</div>';return}
  document.getElementById('restable').innerHTML='<table><tr><th>Resource</th><th>Cloud</th><th>Team</th><th>Status</th><th>Cost / hour</th><th>So far</th><th>Created</th><th></th></tr>'+RES.map(r=>'<tr><td>'+ICON[r.type]+' <b>'+esc(r.name)+'</b><span class="sub">'+esc(TYPE[r.type])+' · '+esc(r.detail)+(r.portal?' · <a href="'+esc(r.portal)+'" target="_blank" rel="noopener">Open in '+(r.cloud==='AWS'?'AWS':'Azure')+' ↗</a>':'')+'</span></td><td class="nw"><span class="cloud '+r.cloud+'" style="margin:0">'+r.cloud+'</span>'+(r.region?'<span class="sub">'+esc(r.region)+'</span>':'')+'</td><td class="nw">'+esc(r.team)+'</td><td><span class="st '+r.status+'">'+esc(r.status)+'</span></td><td class="num">'+(r.price_hour?money(r.price_hour,3):'$0')+'</td><td class="num">'+money(r.cost_so_far,r.cost_so_far&&r.cost_so_far<0.01?4:2)+'</td><td class="nw">'+ago(r.created)+'</td><td style="text-align:right">'+(r.deletable&&r.status!=='Deleting'?'<button class="btn danger" data-t="'+r.type+'" data-n="'+esc(r.id||r.name)+'" data-l="'+esc(r.name)+'">Delete</button>':'')+'</td></tr>').join('')+'</table>';
  document.querySelectorAll('#restable .danger').forEach(b=>b.onclick=()=>del(b.dataset.t,b.dataset.n,b.dataset.l))}
-let TEAMS=[],REQ=null;
-const $=id=>document.getElementById(id);
+let TEAMS=[],REQ=null,PRESET=null;
 function step(n){$('w1').hidden=n!==1;$('w2').hidden=n!==2;$('s1').className=n===1?'on':'done';$('s2').className=n===2?'on':''}
-async function openCreate(type){const avail=CAT.filter(c=>c.available);if(!avail.length)return;
+async function openCreate(type,preset){const avail=CAT.filter(c=>c.available);if(!avail.length)return;
  $('f-type').innerHTML=['Kubernetes','Azure','AWS'].map(cl=>{const items=avail.filter(c=>c.cloud===cl);return items.length?'<optgroup label="'+cl+'">'+items.map(c=>'<option value="'+c.type+'">'+c.icon+'  '+esc(c.title)+'</option>').join('')+'</optgroup>':''}).join('');
  $('f-type').value=type&&avail.some(c=>c.type===type)?type:avail[0].type;
  try{TEAMS=(await api('GET','/teams')).teams}catch(e){TEAMS=[]}
- fill();step(1);$('modal').hidden=false}
+ fill();PRESET=preset||null;$('r-plan').innerHTML='';
+ if(preset){$('f-region').value=preset.region;$('f-opt').value=preset.option;optd();if($('f-team'))$('f-team').value=preset.team;if($('f-name'))$('f-name').value=preset.name||'';$('modal').hidden=false;review();if(!$('w2').hidden)return}
+ step(1);$('modal').hidden=false}
 function cur(){return CAT.find(c=>c.type===$('f-type').value)}
 function fill(){const c=cur();$('m-err').textContent='';
  $('f-region').innerHTML=c.regions.map(r=>'<option>'+esc(r)+'</option>').join('');$('f-region').disabled=c.regions.length<2;
@@ -293,20 +338,23 @@ function optd(){const o=cur().options.find(x=>x.id===$('f-opt').value);$('f-optd
 $('f-type').onchange=fill;$('f-opt').onchange=optd;
 function closeModal(){$('modal').hidden=true}
 $('m-cancel').onclick=closeModal;$('modal').onclick=e=>{if(e.target.id==='modal')closeModal()};$('newres').onclick=()=>openCreate();
-$('m-next').onclick=()=>{const c=cur(),o=c.options.find(x=>x.id===$('f-opt').value);REQ={type:c.type,region:$('f-region').value,option:o.id};
- if(c.type==='team'){const n=($('f-name').value||'').trim().toLowerCase().replace(/^team-/,'');if(!/^[a-z][a-z0-9-]{1,18}[a-z0-9]$/.test(n)){$('m-err').textContent='Team name: 3-20 lowercase letters, digits or dashes, starting with a letter.';return}REQ.name=n}
- else{REQ.team=($('f-team')||{}).value;if(!REQ.team){$('m-err').textContent='Create a team space first.';return}}
- const rows=[['Resource',c.icon+'  '+c.title],['Cloud',c.cloud],['Region',REQ.region],['Configuration',o.label+' · '+o.detail],[c.type==='team'?'Namespace':'Team',c.type==='team'?'team-'+REQ.name:REQ.team],['Ready in',c.eta]];
- $('r-sum').innerHTML=rows.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td></tr>').join('');
- const h=o.hour;$('r-bill').innerHTML='<table><tr><th>Estimated cost</th><th class="r">per hour</th></tr>'+o.items.map(i=>'<tr><td>'+esc(i.item)+'</td><td class="r">'+(i.hour?money(i.hour,4):'$0')+'</td></tr>').join('')+'<tr class="tot"><td>Total</td><td class="r">'+money(h,4)+'</td></tr></table>'+
+$('m-next').onclick=()=>{PRESET=null;review()};
+function review(){const c=cur(),o=c.options.find(x=>x.id===$('f-opt').value);const n=PRESET?PRESET.count||1:1;REQ={type:c.type,region:$('f-region').value,option:o.id,count:n};
+ if(c.type==='team'){const n=($('f-name').value||'').trim().toLowerCase().replace(/^team-/,'');if(!/^[a-z][a-z0-9-]{1,18}[a-z0-9]$/.test(n)){step(1);$('m-err').textContent='Team name: 3-20 lowercase letters, digits or dashes, starting with a letter.';return}REQ.name=n}
+ else{REQ.team=($('f-team')||{}).value;if(!REQ.team){step(1);$('m-err').textContent='Create a team space first.';return}}
+ if($('m-next').disabled){step(1);return}
+ const rows=[['Resource',c.icon+'  '+c.title+(n>1?' × '+n:'')],['Cloud',c.cloud],['Region',REQ.region],['Configuration',o.label+' · '+o.detail],[c.type==='team'?'Namespace':'Team',c.type==='team'?'team-'+REQ.name:REQ.team],['Ready in',c.eta]];
+ $('r-sum').innerHTML=rows.map(r=>'<div><span>'+esc(r[0])+'</span>'+esc(r[1])+'</div>').join('');
+ $('r-plan').innerHTML=PRESET?'✨ <b>From your request:</b> “'+esc(PRESET.text)+'”'+(PRESET.note?'<br>'+esc(PRESET.note):'')+(PRESET.source==='keywords'?'<br><span style="color:var(--muted)">(AI unavailable, matched by keywords)</span>':''):'';
+ const h=o.hour*n;$('r-bill').innerHTML='<table><tr><th>Estimated cost</th><th class="r">per hour</th></tr>'+o.items.map(i=>'<tr><td>'+esc(i.item)+(n>1?' × '+n:'')+'</td><td class="r">'+(i.hour?money(i.hour*n,4):'$0')+'</td></tr>').join('')+'<tr class="tot"><td>Total</td><td class="r">'+money(h,4)+'</td></tr></table>'+
   '<div class="big3"><div><span>Per hour</span><b>'+money(h,3)+'</b></div><div><span>Per day</span><b>'+money(h*24,2)+'</b></div><div><span>Per month</span><b>'+money(h*730,2)+'</b></div></div>';
  const now=RES.filter(r=>r.status==='Ready'||r.status==='Creating').reduce((a,r)=>a+r.price_hour,0);
  $('r-fine').innerHTML=(h?'Billed only while it exists. ':'No charge while idle: you pay only for data stored and requests. ')+(c.cloud==='AWS'?'The AWS free tier may cover it. ':'')+'Estimates at list price, excluding taxes and data transfer. Removed automatically when the lab is shut down.<br>Your running cost after this: <b>'+money(now+h,3)+' / hour</b> (now '+money(now,3)+').';
- $('m-err2').textContent='';$('m-ok').disabled=false;$('m-ok').textContent='Confirm & create';step(2)};
+ $('m-err2').textContent='';$('m-ok').disabled=false;$('m-ok').textContent=n>1?'Confirm & create '+n:'Confirm & create';step(2)}
 $('m-back').onclick=()=>step(1);
 $('m-ok').onclick=async()=>{const ok=$('m-ok');ok.disabled=true;ok.textContent='Creating…';
- try{const d=await api('POST','/resources',REQ);closeModal();toast('🚀 '+TYPE[d.type]+' '+d.name+' is being created');refresh()}
- catch(e){$('m-err2').textContent=e.message;ok.disabled=false;ok.textContent='Confirm & create'}};
+ try{const names=[];for(let i=0;i<(REQ.count||1);i++){const d=await api('POST','/resources',REQ);names.push(d.name)}closeModal();$('ask').value='';toast('🚀 '+TYPE[REQ.type]+' '+names.join(', ')+(names.length>1?' are':' is')+' being created');refresh()}
+ catch(e){$('m-err2').textContent=e.message;ok.disabled=false;ok.textContent='Confirm & create';refresh()}};
 async function del(type,id,label){if(!confirm('Delete '+TYPE[type]+' "'+label+'"? This cannot be undone.'))return;
  try{await api('DELETE','/resources/'+type+'/'+id);toast('🗑️ Deleting '+label);refresh()}catch(e){toast('⚠️ '+e.message)}}
 function toast(t){document.querySelectorAll('.toast').forEach(x=>x.remove());const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3500)}document.getElementById('new').onclick=welcome;setBudget(BUDGET);welcome();q.focus();
@@ -322,6 +370,92 @@ def clean_history(h):
             if isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str):
                 out.append({"role": m["role"], "content": m["content"][:4000]})
     return out
+
+
+PLANNER = """You turn a developer's request into ONE resource plan for the Pathwright platform.
+Reply with a single JSON object and nothing else:
+{"type": "...", "region": "...", "option": "...", "team": "...", "name": "...", "count": 1, "note": "..."}
+Choose ONLY from this catalog (type -> cloud, regions, options with id and price per hour):
+%s
+Existing teams: %s
+Rules:
+- "VM", "virtual machine" or "server" means type "vm" (Azure) unless AWS or EC2 is mentioned, then "ec2".
+- "database" or "postgres" means "postgres" (Azure) unless AWS or RDS is mentioned, then "rds".
+- "bucket" means "s3" unless Azure, blob or storage account is mentioned, then "storage". "table" or "DynamoDB" means "dynamodb".
+- "team space", "namespace" or "new team" means "team"; put the team's short name in "name" (lowercase, dashes).
+- No size given, or "small": the cheapest option. "medium": the second option. "large": the biggest option.
+- region and option must be values from the catalog. team must be one of the existing teams (default team-demo).
+- count: how many were asked for (default 1).
+- note: one short sentence saying what you chose and why, e.g. which defaults you applied.
+If the request is not about creating one of these resources, reply {"error": "<short reason>"}."""
+
+KEYWORDS = [("ec2", ("ec2",)), ("rds", ("rds",)), ("dynamodb", ("dynamo", "table")), ("s3", ("s3",)),
+            ("team", ("team space", "namespace", "new team")), ("storage", ("storage account", "blob")),
+            ("vm", ("vm", "virtual machine", "server")), ("postgres", ("postgres", "database", "db")),
+            ("s3", ("bucket",))]
+
+
+def _get(path):
+    with urllib.request.urlopen(PLATFORM_API + path, timeout=20) as r:
+        return json.load(r)
+
+
+def keyword_plan(text, cat, teams):
+    """Fallback when the AI gateway is unavailable: simple keyword matching."""
+    t = " " + text.lower() + " "
+    aws = " aws " in t or "amazon" in t
+    kind = next((k for k, words in KEYWORDS if any(w in t for w in words)), None)
+    if kind == "vm" and aws:
+        kind = "ec2"
+    if kind == "postgres" and aws:
+        kind = "rds"
+    if not kind:
+        return {"error": "Tell me what to create, e.g. a VM, an S3 bucket, a PostgreSQL database or a team space."}
+    c = cat[kind]
+    opts = c["options"]
+    size = len(opts) - 1 if "large" in t else 1 if "medium" in t else 0
+    region = next((r for r in c["regions"] if r.lower() in t.replace(" ", "")), c["regions"][0] if c["regions"] else "")
+    team = next((tm for tm in teams if tm in t or tm.removeprefix("team-") in t), "team-demo" if "team-demo" in teams else (teams or [""])[0])
+    m = re.search(r"(?:called|named)\s+([a-z0-9-]+)", t)
+    count = int((re.search(r"\b([1-5])\b", t) or [None, "1"])[1])
+    return {"type": kind, "region": region, "option": opts[min(size, len(opts) - 1)]["id"], "team": team,
+            "name": m.group(1) if m else "", "count": count, "note": ""}
+
+
+def plan(text):
+    cat = {c["type"]: c for c in _get("/api/catalog")["catalog"] if c["available"]}
+    teams = _get("/api/teams")["teams"]
+    brief = {k: {"cloud": c["cloud"], "regions": c["regions"],
+                 "options": [{"id": o["id"], "label": o["label"], "per_hour": o["hour"]} for o in c["options"]]}
+             for k, c in cat.items()}
+    source, raw = "ai", None
+    try:
+        body = json.dumps({"messages": [{"role": "system", "content": PLANNER % (json.dumps(brief), json.dumps(teams))},
+                                        {"role": "user", "content": text[:500]}]}).encode()
+        req = urllib.request.Request(GATEWAY, data=body, headers={"Content-Type": "application/json", "X-Forge-Team": TEAM})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            content = json.load(r)["choices"][0]["message"]["content"]
+        m = re.search(r"\{.*\}", content, re.S)
+        raw = json.loads(m.group(0)) if m else None
+    except Exception:  # noqa: BLE001 - fall back to keywords if the model or gateway is unavailable
+        raw = None
+    if not isinstance(raw, dict):
+        source, raw = "keywords", keyword_plan(text, cat, teams)
+    if raw.get("error"):
+        return {"error": raw["error"]}
+    kind = raw.get("type")
+    if kind not in cat:
+        return {"error": "That resource is not available here. Try a VM, S3 bucket, database, storage or team space."}
+    c = cat[kind]
+    ids = [o["id"] for o in c["options"]]
+    out = {"type": kind,
+           "region": raw.get("region") if raw.get("region") in c["regions"] else c["regions"][0],
+           "option": raw.get("option") if raw.get("option") in ids else next(o["id"] for o in c["options"] if o["default"]),
+           "team": raw.get("team") if raw.get("team") in teams else ("team-demo" if "team-demo" in teams else (teams or [""])[0]),
+           "name": re.sub(r"[^a-z0-9-]", "-", str(raw.get("name") or "").lower()).strip("-").removeprefix("team-"),
+           "count": max(1, min(int(raw.get("count") or 1), 3)),
+           "note": str(raw.get("note") or "")[:200]}
+    return {"plan": out, "source": source}
 
 
 def proxy(handler, method):
@@ -380,6 +514,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path.startswith("/ai/api/"):
             return proxy(self, "POST")
+        if self.path == "/ai/plan":
+            try:
+                text = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))["text"].strip()
+            except (ValueError, KeyError, AttributeError, TypeError):
+                return self._json(400, {"error": "send JSON {\"text\": ...}"})
+            if not text:
+                return self._json(400, {"error": "Describe what you need."})
+            try:
+                return self._json(200, plan(text))
+            except Exception as e:  # noqa: BLE001
+                return self._json(502, {"error": f"Could not plan that right now ({e})."})
         if self.path != "/ai/ask":
             return self._json(404, {"error": "not found"})
         try:

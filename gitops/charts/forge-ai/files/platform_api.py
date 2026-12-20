@@ -586,6 +586,8 @@ def create(req):
 
     if kind == "team":
         name = "team-" + slug(req.get("name", "")).removeprefix("team-")
+        if name in teams():
+            raise ApiError(409, f"Team space {name} already exists. Pick another name.")
         k8s("POST", "/api/v1/namespaces", {"apiVersion": "v1", "kind": "Namespace", "metadata": {
             "name": name, "labels": {"forge.io/tenant": name, "forge.io/owner": name, "pathwright.io/managed": "true",
                                      "pod-security.kubernetes.io/enforce": "restricted",
