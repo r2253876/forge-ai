@@ -21,13 +21,13 @@ selfService:                     # Pathwright API (Self-service tab); enabled pe
   resourceGroup: ""              # rg-forge-<mode>-crossplane — deleted by `lab -> down`
   postgresSubnetId: ""
   postgresDnsZoneId: ""
-  vmLocation: southindia         # Azure VMs go to a second region: the lab cluster already uses Central India's vCPU quota
-  vmSize: Standard_B1s
+  vmLocation: swedencentral      # Central India's 4 vCPUs are used by the lab cluster; this subscription gets B-series only here
+  vmSize: Standard_B2ats_v2      # 2 vCPU (burstable), 1 GB RAM — the smallest size offered in that region
   awsRoleArn: ""                 # forge-<mode>-pathwright (infra/stacks/aws-selfservice); empty = AWS options shown as unavailable
   awsRegion: ap-south-1
   forgeEnv: lab                  # forge-env tag on everything created (the sweep finds leftovers by it)
   # Caps on what anyone using the site can have at once (cost guard).
   limits: { team: 4, storage: 3, postgres: 1, vm: 1, s3: 3, dynamodb: 3, rds: 1, ec2: 1 }
   # Estimated USD per hour while a resource exists (list price, compute + disk). Shown on the site.
-  pricesPerHour: { team: 0, storage: 0, postgres: 0.025, vm: 0.014, s3: 0, dynamodb: 0, rds: 0.022, ec2: 0.012 }
+  pricesPerHour: { team: 0, storage: 0, postgres: 0.025, vm: 0.013, s3: 0, dynamodb: 0, rds: 0.022, ec2: 0.012 }
 image: python:3.12-slim          # official image; code is mounted from a ConfigMap (no custom image to build)

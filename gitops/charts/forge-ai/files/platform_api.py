@@ -90,7 +90,7 @@ CATALOG = [
                   "Entra ID sign-in only (no passwords)", "7-day backups"]},
     {"type": "vm", "cloud": "Azure", "title": "Virtual machine", "icon": "🖥️", "eta": "~1-2 minutes",
      "summary": "Ubuntu 24.04 VM for a quick experiment.",
-     "includes": ["B1s: 1 vCPU, 1 GB RAM, 30 GB disk", "No public IP address",
+     "includes": [f"Size {VM_SIZE.removeprefix('Standard_')}, 30 GB disk", "No public IP address",
                   "No stored credentials (manage with Run Command)", "Disk and network card deleted with it"]},
     {"type": "s3", "cloud": "AWS", "title": "S3 bucket", "icon": "🪣", "eta": "~5 seconds",
      "summary": "Amazon S3 bucket for a team's objects.",
@@ -584,6 +584,17 @@ def create_vm(name, tags):
     arm("PUT", nic, {"location": loc, "tags": infra, "properties": {"ipConfigurations": [{
         "name": "ipconfig1", "properties": {"subnet": {"id": f"{net}/subnets/vms"},
                                             "privateIPAllocationMethod": "Dynamic"}}]}}, api="2024-05-01")
+    try:
+        _put_vm(name, loc, tags, nic)
+    except ApiError:
+        try:   # don't leave the network card behind when Azure refuses the VM (capacity, quota, ...)
+            arm("DELETE", nic, api="2024-05-01")
+        except ApiError:
+            pass
+        raise
+
+
+def _put_vm(name, loc, tags, nic):
     arm("PUT", f"{rg_path()}/providers/Microsoft.Compute/virtualMachines/{name}", {
         "location": loc, "tags": tags, "properties": {
             "hardwareProfile": {"vmSize": VM_SIZE},
