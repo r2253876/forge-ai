@@ -73,6 +73,30 @@ if az group show -n "$CP_RG" >/dev/null 2>&1; then
   fi
 fi
 
+# Pathwright self-service resources on AWS (lab), then the role that created them.
+if [ "$MODE" = "lab" ]; then
+  log "   deleting Pathwright AWS resources (EC2, RDS, DynamoDB, S3)"
+  EC2_IDS=$(aws ec2 describe-instances --filters Name=tag:pathwright,Values=true \
+    Name=instance-state-name,Values=pending,running,stopping,stopped \
+    --query 'Reservations[].Instances[].InstanceId' --output text 2>/dev/null || true)
+  # shellcheck disable=SC2086  # one id per word
+  [ -z "$EC2_IDS" ] || aws ec2 terminate-instances --instance-ids $EC2_IDS >/dev/null || warn "EC2: terminate failed"
+  for db in $(aws rds describe-db-instances --query "DBInstances[?starts_with(DBInstanceIdentifier,'pw-')].DBInstanceIdentifier" --output text 2>/dev/null); do
+    aws rds delete-db-instance --db-instance-identifier "$db" --skip-final-snapshot --delete-automated-backups >/dev/null || warn "RDS: $db not deleted"
+  done
+  for t in $(aws dynamodb list-tables --query "TableNames[?starts_with(@,'pw-')]" --output text 2>/dev/null); do
+    aws dynamodb delete-table --table-name "$t" >/dev/null || warn "DynamoDB: $t not deleted"
+  done
+  for b in $(aws s3api list-buckets --query "Buckets[?starts_with(Name,'pw-')].Name" --output text 2>/dev/null); do
+    aws s3 rb "s3://$b" --force >/dev/null || warn "S3: $b not deleted (versioned objects? empty it in the console)"
+  done
+  SS_DIR="$ROOT/infra/stacks/aws-selfservice"
+  tf_init_aws "$SS_DIR" "stack-aws-selfservice-$MODE.tfstate"
+  terraform -chdir="$SS_DIR" destroy -auto-approve -input=false -no-color -var "mode=$MODE" -var "region=$AWS_REGION" \
+    -var "owner_email=$OWNER_EMAIL" -var "platform_oidc_issuer=https://unused" \
+    >"$LOGDIR/aws-selfservice-destroy.log" 2>&1 || warn "AWS self-service role destroy reported errors (see log)"
+fi
+
 log "3/5 deleting Kubernetes load balancers and volumes on EKS"
 if [ "$MODE" = "showcase" ]; then
   EKS_NAME="forge-$MODE"   # fixed name, so this also works from a fresh CI runner

@@ -21,7 +21,7 @@ locals {
       ]
     }
     crossplane = {
-      issuer   = local.platform_issuer
+      issuer = local.platform_issuer
       subjects = [
         "system:serviceaccount:crossplane-system:provider-azure",
         "system:serviceaccount:pathwright:pathwright-api", # Pathwright self-service API (same RG-scoped rights)

@@ -14,8 +14,9 @@ PLATFORM_API = os.environ.get("PLATFORM_API_URL", "http://pathwright-api.pathwri
 SYSTEM = ("You are Pathwright Copilot, the assistant of Pathwright, an internal developer platform "
           "(Azure AKS + AWS EKS, Terraform, GitHub Actions with OIDC, Argo CD GitOps, Kyverno, Crossplane, Backstage). "
           "Answer briefly and practically. Use short paragraphs, bullet lists and `code` where helpful. "
-          "Developers can create team spaces, storage accounts and PostgreSQL databases themselves in the "
-          "Self-service tab of this site; point them there when they ask for one.")
+          "Developers can create team spaces and, in Azure, storage accounts, PostgreSQL and VMs, and in AWS, "
+          "S3 buckets, DynamoDB tables, RDS PostgreSQL and EC2 instances themselves in the Self-service tab of "
+          "this site, with the estimated cost shown; point them there when they ask for one.")
 
 PAGE = r'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pathwright Copilot</title>
@@ -94,11 +95,23 @@ textarea::placeholder{color:#636c94}
 .view{flex:1;display:flex;flex-direction:column;min-height:0}.view[hidden]{display:none}
 #ss{flex:1;overflow-y:auto;padding:26px 20px 40px}.wrap{max-width:1040px;margin:0 auto}
 .sshead h2{font-size:28px;margin:0 0 6px;letter-spacing:-.5px}.sshead p{color:var(--muted);margin:0 0 22px}
-.cat{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.cat{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.filters{display:flex;gap:8px;margin:0 0 16px;flex-wrap:wrap}
+.fbtn{all:unset;cursor:pointer;font-size:13px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:rgba(255,255,255,.03)}
+.fbtn.on{color:#fff;border-color:rgba(124,108,255,.6);background:rgba(124,108,255,.2)}
+.cloud{font-size:10.5px;letter-spacing:.6px;text-transform:uppercase;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-left:auto;align-self:flex-start}
+.cloud.Azure{color:#7dd3fc;border-color:rgba(125,211,252,.35)}.cloud.AWS{color:#fdba74;border-color:rgba(253,186,116,.35)}.cloud.Kubernetes{color:#c4b5fd;border-color:rgba(196,181,253,.35)}
+.item.off{opacity:.55}.note{font-size:12px;color:var(--warn)}
+.costbar{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:26px 0 0}
+.kpi{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:var(--panel);backdrop-filter:blur(10px)}
+.kpi span{display:block;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+.kpi b{display:block;font-size:26px;margin-top:6px;letter-spacing:-.5px}.kpi small{color:var(--muted);font-size:12px}
+.warnbox{margin-top:14px;padding:10px 14px;border-radius:12px;border:1px solid rgba(251,191,36,.35);background:rgba(251,191,36,.07);color:var(--warn);font-size:13px}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}td.nw{white-space:nowrap}
 .item{border:1px solid var(--line);border-radius:18px;background:var(--panel);backdrop-filter:blur(10px);padding:20px;display:flex;flex-direction:column;gap:10px;transition:.2s}
 .item:hover{transform:translateY(-3px);box-shadow:0 14px 40px rgba(124,108,255,.18);border-color:rgba(124,108,255,.45)}
 .item .top{display:flex;align-items:center;gap:12px}.item .big{font-size:24px;width:46px;height:46px;border-radius:13px;display:grid;place-items:center;background:rgba(255,255,255,.06)}
-.item h3{margin:0;font-size:16.5px}.price{font-size:12px;color:var(--ok);margin-top:2px}
+.item h3{margin:0;font-size:15.5px}.price{font-size:12px;color:var(--ok);margin-top:2px}
 .item p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
 .item ul{margin:0;padding-left:18px;color:#c6cbe6;font-size:12.8px;line-height:1.7;flex:1}
 .btn{all:unset;cursor:pointer;text-align:center;padding:10px 14px;border-radius:12px;font-size:14px;font-weight:600;color:#fff;background:linear-gradient(135deg,var(--a1),var(--a2));box-shadow:0 6px 20px rgba(124,108,255,.35);transition:.15s}
@@ -127,7 +140,7 @@ td a{color:#a5b4fc;text-decoration:none}td a:hover{text-decoration:underline}
 .costbox{margin-top:16px;padding:12px 14px;border-radius:12px;background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.3);font-size:13px;line-height:1.5}
 .dlg .row{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}.dlg .msg2{color:#fca5a5;font-size:13px;margin-top:10px}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:12px;background:#151c3d;border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.5);font-size:14px;z-index:20;animation:in .25s}
-@media(max-width:900px){.cat{grid-template-columns:1fr}.tabs{margin-left:8px}}
+@media(max-width:1100px){.cat{grid-template-columns:repeat(2,1fr)}}@media(max-width:900px){.cat{grid-template-columns:1fr}.costbar{grid-template-columns:1fr}.tabs{margin-left:8px}}
 @media(max-width:640px){.sugg{grid-template-columns:1fr}.chip:not(.newchat){display:none}.feats{display:none}.below .sp{display:none}header{padding:12px 16px}}
 </style></head><body>
 <div class="aurora"><i></i><i></i><i></i></div><div class="grid"></div>
@@ -140,8 +153,12 @@ td a{color:#a5b4fc;text-decoration:none}td a:hover{text-decoration:underline}
 <button id="send" title="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
 <div class="below"><span>Team AI budget today</span><div class="bar"><div id="bar"></div></div><span id="left"></span><span class="sp">Enter to send · Shift+Enter for a new line</span></div></footer></div>
 <div class="view" id="v-ss" hidden><div id="ss"><div class="wrap">
-<div class="sshead"><h2>Self-service</h2><p>Golden paths with guardrails built in: pick what you need, see the cost, and Pathwright builds it in Azure. Everything is keyless and private by default.</p></div>
-<div class="cat" id="cat"></div>
+<div class="sshead"><h2>Self-service</h2><p>Golden paths with guardrails built in: pick what you need in Azure or AWS, see the cost up front, and Pathwright builds it. Keyless and private by default. Prices are estimates at list price.</p></div>
+<div class="filters" id="filters"></div><div class="cat" id="cat"></div>
+<div class="costbar"><div class="kpi"><span>Running cost now</span><b id="k-hour">$0.000/h</b><small id="k-month">≈ $0 / month if left on</small></div>
+<div class="kpi"><span>Spent so far</span><b id="k-sofar">$0.00</b><small>since each resource was created</small></div>
+<div class="kpi"><span>Resources</span><b id="k-count">0</b><small id="k-split">across Azure, AWS and Kubernetes</small></div></div>
+<div id="warn"></div>
 <div class="res"><h3>Your resources <small id="rescount"></small></h3><div id="restable"><div class="empty">Loading…</div></div></div>
 </div></div></div>
 <div class="modal" id="modal" hidden><div class="dlg"><h3 id="m-title"></h3><p class="muted" id="m-sum"></p><div id="m-fields"></div>
@@ -193,30 +210,40 @@ function show(v){document.querySelectorAll('.tab').forEach(t=>t.classList.toggle
  document.getElementById('v-chat').hidden=v!=='chat';document.getElementById('v-ss').hidden=v!=='ss';
  document.getElementById('new').style.visibility=v==='chat'?'visible':'hidden';if(v==='ss'){loadCatalog();refresh()}else q.focus()}
 // ---------- self-service ----------
-let CAT=[],LIMITS={},RES=[],timer=null,pending=null;
-const TYPE={team:'Team space',storage:'Storage account',postgres:'PostgreSQL'};const ICON={team:'🧩',storage:'🗄️',postgres:'🐘'};
+let CAT=[],LIMITS={},RES=[],timer=null,pending=null,FILTER='All',REGIONS={};
+const TYPE={team:'Team space',storage:'Storage account',postgres:'PostgreSQL',vm:'Virtual machine',s3:'S3 bucket',dynamodb:'DynamoDB table',rds:'RDS PostgreSQL',ec2:'EC2 instance'};
+const ICON={team:'🧩',storage:'🗄️',postgres:'🐘',vm:'🖥️',s3:'🪣',dynamodb:'⚡',rds:'🐘',ec2:'🖥️'};
+const money=(v,d=2)=>'$'+(+v||0).toFixed(d);
 async function api(method,path,body){const r=await fetch('/ai/api'+path,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
  const d=await r.json().catch(()=>({error:'Unexpected response ('+r.status+')'}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
-async function loadCatalog(){if(CAT.length)return;try{const d=await api('GET','/catalog');CAT=d.catalog;LIMITS=d.limits;
- document.getElementById('cat').innerHTML=CAT.map(c=>'<div class="item"><div class="top"><div class="big">'+c.icon+'</div><div><h3>'+esc(c.title)+'</h3><div class="price">'+esc(c.cost)+' · ready in '+esc(c.eta)+'</div></div></div><p>'+esc(c.summary)+'</p><ul>'+c.includes.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul><button class="btn" data-t="'+c.type+'">'+({team:'Create team space',storage:'Create storage account',postgres:'Create PostgreSQL database'}[c.type])+'</button></div>').join('');
- document.querySelectorAll('#cat .btn').forEach(b=>b.onclick=()=>openCreate(b.dataset.t))}catch(e){document.getElementById('cat').innerHTML='<div class="empty err">Self-service is not available: '+esc(e.message)+'</div>'}}
-async function refresh(){clearTimeout(timer);try{RES=(await api('GET','/resources')).resources;renderRes()}catch(e){document.getElementById('restable').innerHTML='<div class="empty err">'+esc(e.message)+'</div>'}
+async function loadCatalog(){if(CAT.length)return;try{const d=await api('GET','/catalog');CAT=d.catalog;LIMITS=d.limits;REGIONS=d.regions||{};
+ document.getElementById('filters').innerHTML=['All','Azure','AWS','Kubernetes'].map(f=>'<button class="fbtn'+(f===FILTER?' on':'')+'" data-f="'+f+'">'+f+'</button>').join('');
+ document.querySelectorAll('.fbtn').forEach(b=>b.onclick=()=>{FILTER=b.dataset.f;document.querySelectorAll('.fbtn').forEach(x=>x.classList.toggle('on',x===b));renderCat()});renderCat()}
+ catch(e){document.getElementById('cat').innerHTML='<div class="empty err">Self-service is not available: '+esc(e.message)+'</div>'}}
+function region(c){return c.cloud==='AWS'?REGIONS.aws:c.type==='vm'?REGIONS.azure_vm:c.cloud==='Azure'?REGIONS.azure:'this cluster'}
+function renderCat(){document.getElementById('cat').innerHTML=CAT.filter(c=>FILTER==='All'||c.cloud===FILTER).map(c=>'<div class="item'+(c.available?'':' off')+'"><div class="top"><div class="big">'+c.icon+'</div><div><h3>'+esc(c.title)+'</h3><div class="price">'+esc(c.cost)+'</div></div><span class="cloud '+c.cloud+'">'+c.cloud+'</span></div><p>'+esc(c.summary)+'</p><ul>'+c.includes.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>'+(c.available?'<div class="muted" style="font-size:12px;color:var(--muted)">Ready in '+esc(c.eta)+(region(c)?' · '+esc(region(c)):'')+'</div><button class="btn" data-t="'+c.type+'">Create</button>':'<div class="note">'+esc(c.unavailable_reason||'Not available')+'</div><button class="btn" disabled>Create</button>')+'</div>').join('');
+ document.querySelectorAll('#cat .btn[data-t]').forEach(b=>b.onclick=()=>openCreate(b.dataset.t))}
+async function refresh(){clearTimeout(timer);try{const d=await api('GET','/resources');RES=d.resources;renderRes(d)}catch(e){document.getElementById('restable').innerHTML='<div class="empty err">'+esc(e.message)+'</div>'}
  if(!document.getElementById('v-ss').hidden)timer=setTimeout(refresh,RES.some(r=>r.status==='Creating'||r.status==='Deleting')?5000:15000)}
-function ago(t){if(!t)return'';const s=(Date.now()-Date.parse(t))/1000;return s<60?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':Math.round(s/86400)+' d ago'}
-function renderRes(){document.getElementById('rescount').textContent=RES.length?RES.length+' total':'';
+function ago(t){if(!t)return'';const s=(Date.now()-Date.parse(t))/1000;return isNaN(s)?'':s<60?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':Math.round(s/86400)+' d ago'}
+function renderRes(d){const T=d.totals||{};document.getElementById('k-hour').textContent=money(T.per_hour,3)+'/h';
+ document.getElementById('k-month').textContent='≈ '+money(T.per_month,0)+' / month if left on';document.getElementById('k-sofar').textContent=money(T.so_far,2);
+ document.getElementById('k-count').textContent=RES.length;const by=c=>RES.filter(r=>r.cloud===c).length;document.getElementById('k-split').textContent='Azure '+by('Azure')+' · AWS '+by('AWS')+' · Kubernetes '+by('Kubernetes');
+ document.getElementById('warn').innerHTML=(d.warnings||[]).map(w=>'<div class="warnbox">⚠️ '+esc(w)+'</div>').join('');
+ document.getElementById('rescount').textContent=RES.length?RES.length+' total':'';
  if(!RES.length){document.getElementById('restable').innerHTML='<div class="empty">Nothing yet. Create a team space to get started.</div>';return}
- document.getElementById('restable').innerHTML='<table><tr><th>Resource</th><th>Team</th><th>Status</th><th>Created</th><th></th></tr>'+RES.map(r=>'<tr><td>'+ICON[r.type]+' <b>'+esc(r.name)+'</b><span class="sub">'+esc(TYPE[r.type])+' · '+esc(r.detail)+(r.portal?' · <a href="'+esc(r.portal)+'" target="_blank" rel="noopener">Open in Azure ↗</a>':'')+'</span></td><td>'+esc(r.team)+'</td><td><span class="st '+r.status+'">'+r.status+'</span></td><td>'+ago(r.created)+'</td><td style="text-align:right">'+(r.deletable&&r.status!=='Deleting'?'<button class="btn danger" data-t="'+r.type+'" data-n="'+esc(r.name)+'">Delete</button>':'')+'</td></tr>').join('')+'</table>';
- document.querySelectorAll('#restable .danger').forEach(b=>b.onclick=()=>del(b.dataset.t,b.dataset.n))}
+ document.getElementById('restable').innerHTML='<table><tr><th>Resource</th><th>Cloud</th><th>Team</th><th>Status</th><th>Cost / hour</th><th>So far</th><th>Created</th><th></th></tr>'+RES.map(r=>'<tr><td>'+ICON[r.type]+' <b>'+esc(r.name)+'</b><span class="sub">'+esc(TYPE[r.type])+' · '+esc(r.detail)+(r.portal?' · <a href="'+esc(r.portal)+'" target="_blank" rel="noopener">Open in '+(r.cloud==='AWS'?'AWS':'Azure')+' ↗</a>':'')+'</span></td><td><span class="cloud '+r.cloud+'" style="margin:0">'+r.cloud+'</span></td><td class="nw">'+esc(r.team)+'</td><td><span class="st '+r.status+'">'+esc(r.status)+'</span></td><td class="num">'+(r.price_hour?money(r.price_hour,3):'$0')+'</td><td class="num">'+money(r.cost_so_far,r.cost_so_far&&r.cost_so_far<0.01?4:2)+'</td><td class="nw">'+ago(r.created)+'</td><td style="text-align:right">'+(r.deletable&&r.status!=='Deleting'?'<button class="btn danger" data-t="'+r.type+'" data-n="'+esc(r.id||r.name)+'" data-l="'+esc(r.name)+'">Delete</button>':'')+'</td></tr>').join('')+'</table>';
+ document.querySelectorAll('#restable .danger').forEach(b=>b.onclick=()=>del(b.dataset.t,b.dataset.n,b.dataset.l))}
 async function openCreate(type){const c=CAT.find(x=>x.type===type);pending=type;
- document.getElementById('m-title').textContent=c.icon+'  New '+({team:'team space',storage:'storage account',postgres:'PostgreSQL database'}[type]);document.getElementById('m-sum').textContent=c.summary;document.getElementById('m-err').textContent='';
+ document.getElementById('m-title').textContent=c.icon+'  New '+TYPE[type]+(c.cloud!=='Kubernetes'?' · '+c.cloud:'');document.getElementById('m-sum').textContent=c.summary;document.getElementById('m-err').textContent='';
  const f=document.getElementById('m-fields');
  if(type==='team'){f.innerHTML='<label>Team name</label><input id="f-name" placeholder="e.g. payments" maxlength="20" autocomplete="off"><div class="muted" style="margin:6px 0 0;font-size:12px">Becomes the namespace <b id="f-prev">team-…</b></div>';
   const i=document.getElementById('f-name');i.oninput=()=>document.getElementById('f-prev').textContent='team-'+(i.value.toLowerCase().replace(/[^a-z0-9-]/g,'-')||'…');setTimeout(()=>i.focus(),50)}
  else{f.innerHTML='<label>Team</label><select id="f-team"><option>Loading…</option></select>';
   try{const t=(await api('GET','/teams')).teams;document.getElementById('f-team').innerHTML=t.map(x=>'<option>'+esc(x)+'</option>').join('')}catch(e){document.getElementById('m-err').textContent=e.message}}
- const used=RES.filter(r=>r.type===type&&(type!=='team'||r.deletable)).length;
- document.getElementById('m-cost').innerHTML='<b>Cost:</b> '+esc(c.cost)+' · <b>Ready in:</b> '+esc(c.eta)+'<br><span style="color:var(--muted)">Lab limit: '+used+' of '+LIMITS[type]+' in use. Removed automatically when the lab is shut down.</span>';
- document.getElementById('m-ok').disabled=false;document.getElementById('m-ok').textContent='Create';document.getElementById('modal').hidden=false}
+ const used=RES.filter(r=>r.type===type&&r.status!=='Deleting'&&(type!=='team'||r.deletable)).length;
+ document.getElementById('m-cost').innerHTML='<b>Estimated cost:</b> '+esc(c.cost)+'<br><b>Ready in:</b> '+esc(c.eta)+(region(c)?' · <b>Region:</b> '+esc(region(c)):'')+'<br><span style="color:var(--muted)">Lab limit: '+used+' of '+LIMITS[type]+' in use. Removed automatically when the lab is shut down.</span>';
+ const full=used>=LIMITS[type];document.getElementById('m-ok').disabled=full;document.getElementById('m-ok').textContent=full?'Limit reached':'Create';if(full)document.getElementById('m-err').textContent='Delete the existing '+TYPE[type]+' first.';document.getElementById('modal').hidden=false}
 function closeModal(){document.getElementById('modal').hidden=true;pending=null}
 document.getElementById('m-cancel').onclick=closeModal;document.getElementById('modal').onclick=e=>{if(e.target.id==='modal')closeModal()};
 document.getElementById('m-ok').onclick=async()=>{const ok=document.getElementById('m-ok');const body={type:pending};
@@ -224,8 +251,8 @@ document.getElementById('m-ok').onclick=async()=>{const ok=document.getElementBy
  ok.disabled=true;ok.textContent='Creating…';
  try{const d=await api('POST','/resources',body);closeModal();toast('🚀 '+TYPE[d.type]+' '+d.name+' is being created');refresh()}
  catch(e){document.getElementById('m-err').textContent=e.message;ok.disabled=false;ok.textContent='Create'}};
-async function del(type,name){if(!confirm('Delete '+TYPE[type].toLowerCase()+' "'+name+'"? This cannot be undone.'))return;
- try{await api('DELETE','/resources/'+type+'/'+name);toast('🗑️ Deleting '+name);refresh()}catch(e){toast('⚠️ '+e.message)}}
+async function del(type,id,label){if(!confirm('Delete '+TYPE[type]+' "'+label+'"? This cannot be undone.'))return;
+ try{await api('DELETE','/resources/'+type+'/'+id);toast('🗑️ Deleting '+label);refresh()}catch(e){toast('⚠️ '+e.message)}}
 function toast(t){document.querySelectorAll('.toast').forEach(x=>x.remove());const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3500)}document.getElementById('new').onclick=welcome;setBudget(BUDGET);welcome();q.focus();
 </script></body></html>
 '''.replace("__BUDGET__", str(DAILY_TOKENS))

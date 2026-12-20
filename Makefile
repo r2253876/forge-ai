@@ -78,7 +78,7 @@ lint: ## shellcheck + yamllint + helm lint
 	helm lint gitops/charts/forge-ai --set openai.endpoint=https://example.openai.azure.com/
 
 validate: ## terraform validate every stack (no backend)
-	@for d in infra/base/azure infra/base/aws infra/stacks/azure infra/stacks/aws infra/stacks/federation; do \
+	@for d in infra/base/azure infra/base/aws infra/stacks/azure infra/stacks/aws infra/stacks/federation infra/stacks/aws-selfservice; do \
 	  echo "== $$d"; terraform -chdir=$$d init -backend=false -input=false >/dev/null && terraform -chdir=$$d validate || exit 1; \
 	done
 

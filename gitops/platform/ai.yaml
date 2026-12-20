@@ -37,6 +37,9 @@ spec:
               resourceGroup: '{{ index .metadata.annotations "forge.io/crossplane-rg" }}'
               postgresSubnetId: '{{ index .metadata.annotations "forge.io/postgres-subnet-id" }}'
               postgresDnsZoneId: '{{ index .metadata.annotations "forge.io/postgres-dns-zone" }}'
+              awsRoleArn: '{{ index .metadata.annotations "forge.io/aws-pathwright-role" | default "" }}'
+              awsRegion: '{{ index .metadata.annotations "forge.io/aws-region" }}'
+              forgeEnv: '{{ index .metadata.annotations "forge.io/mode" }}'
       destination: { server: "{{ .server }}", namespace: forge-ai }
       syncPolicy:
         automated: { prune: true, selfHeal: true }

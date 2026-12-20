@@ -1,7 +1,8 @@
 {{- if eq (toString .Values.selfService.enabled) "true" }}
 {{- $ss := .Values.selfService }}
-# Pathwright API — self-service golden paths (team spaces, storage, PostgreSQL).
+# Pathwright API — self-service golden paths (team spaces; Azure storage, PostgreSQL, VM; AWS S3, DynamoDB, RDS, EC2).
 # Azure: the Crossplane workload identity (Contributor on the Crossplane resource group only).
+# AWS: web identity -> role forge-<mode>-pathwright (Pathwright-named/tagged resources only).
 # Kubernetes: may create/delete team namespaces and their quota/defaults — nothing else.
 apiVersion: v1
 kind: Namespace
@@ -81,9 +82,14 @@ spec:
             - { name: AZ_RESOURCE_GROUP, value: {{ required "selfService.resourceGroup is required" $ss.resourceGroup | quote }} }
             - { name: PG_SUBNET_ID, value: {{ $ss.postgresSubnetId | quote }} }
             - { name: PG_DNS_ZONE_ID, value: {{ $ss.postgresDnsZoneId | quote }} }
-            - { name: MAX_TEAM_SPACES, value: {{ $ss.limits.teamSpaces | quote }} }
-            - { name: MAX_STORAGE, value: {{ $ss.limits.storage | quote }} }
-            - { name: MAX_POSTGRES, value: {{ $ss.limits.postgres | quote }} }
+            - { name: VM_LOCATION, value: {{ $ss.vmLocation | quote }} }
+            - { name: VM_SIZE, value: {{ $ss.vmSize | quote }} }
+            - { name: AWS_ROLE_ARN, value: {{ $ss.awsRoleArn | quote }} }
+            - { name: AWS_REGION, value: {{ $ss.awsRegion | quote }} }
+            - { name: AWS_WEB_IDENTITY_TOKEN_FILE, value: /var/run/secrets/aws/token }
+            - { name: FORGE_ENV, value: {{ $ss.forgeEnv | quote }} }
+            - { name: LIMITS_JSON, value: {{ toJson $ss.limits | quote }} }
+            - { name: PRICES_JSON, value: {{ toJson $ss.pricesPerHour | quote }} }
             - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
           ports: [{ name: http, containerPort: 8080 }]
           readinessProbe: { httpGet: { path: /healthz, port: http } }
@@ -95,9 +101,15 @@ spec:
           volumeMounts:
             - { name: code, mountPath: /app, readOnly: true }
             - { name: tmp, mountPath: /tmp }
+            - { name: aws-token, mountPath: /var/run/secrets/aws, readOnly: true }
       volumes:
         - name: code
           configMap: { name: pathwright-api-code }
+        # Kubernetes token for AWS STS (audience sts.amazonaws.com) — swapped for short-lived AWS credentials.
+        - name: aws-token
+          projected:
+            sources:
+              - serviceAccountToken: { path: token, audience: sts.amazonaws.com, expirationSeconds: 3600 }
         - name: tmp
           emptyDir: {}
 ---

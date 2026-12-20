@@ -75,6 +75,7 @@ annotations() {
 "forge.io/openai-deployment": "$(jq -r '.openai.value.deployment // ""' <<<"$AZ_OUT")",
 "forge.io/key-vault": "$(jq -r .key_vault_name.value <<<"$AZ_OUT")",
 "forge.io/aws-region": "$AWS_REGION",
+"forge.io/aws-pathwright-role": "$( [ -f "$STATE_DIR/aws-selfservice-outputs.json" ] && jq -r '.role_arn.value // ""' "$STATE_DIR/aws-selfservice-outputs.json" || echo "" )",
 "forge.io/aws-crossplane-role": "$( [ "$MODE" = "showcase" ] && jq -r .role_arns.value.crossplane "$STATE_DIR/federation-outputs.json" || echo "" )"
 JSON
 }

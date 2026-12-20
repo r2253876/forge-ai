@@ -17,6 +17,7 @@ ISTIO_REV="$(az aks mesh get-revisions -l "$AZ_LOCATION" --query 'meshRevisions[
 log "mode=$MODE dr=$DR istio=$ISTIO_REV"
 
 AZ_DIR="$ROOT/infra/stacks/azure"; AWS_DIR="$ROOT/infra/stacks/aws"; FED_DIR="$ROOT/infra/stacks/federation"
+SS_DIR="$ROOT/infra/stacks/aws-selfservice"
 AZ_VARS=(-var "mode=$MODE" -var "dr_enabled=$DR" -var "istio_revision=$ISTIO_REV"
          -var "location=$AZ_LOCATION" -var "dr_location=$AZ_DR_LOCATION"
          -var "owner_email=$OWNER_EMAIL" -var "admin_ip=$ADMIN_IP" -var "tf_state_storage_account=$TF_STATE_SA"
@@ -72,6 +73,17 @@ if [ "$MODE" = "showcase" ]; then
     -var "owner_email=$OWNER_EMAIL" -var "platform_oidc_issuer=$(jq -r .platform.value.oidc_issuer <<<"$AZ_OUT")" \
     -var "eks_cluster_name=$EKS_NAME" >"$LOGDIR/federation.log" 2>&1 || die "federation apply failed"
   terraform -chdir="$FED_DIR" output -json > "$STATE_DIR/federation-outputs.json"
+fi
+
+# ---- 2b. Pathwright self-service on AWS (lab): AWS trusts one AKS service account, no keys ----
+if [ "$MODE" = "lab" ]; then
+  log "letting Pathwright create AWS resources (web identity role, no keys)"
+  tf_init_aws "$SS_DIR" "stack-aws-selfservice-$MODE.tfstate"
+  run_logged aws "$LOGDIR/aws-selfservice.log" terraform -chdir="$SS_DIR" apply -auto-approve -input=false -no-color \
+    -var "mode=$MODE" -var "region=$AWS_REGION" -var "owner_email=$OWNER_EMAIL" \
+    -var "platform_oidc_issuer=$(jq -r .platform.value.oidc_issuer <<<"$AZ_OUT")" \
+    && terraform -chdir="$SS_DIR" output -json > "$STATE_DIR/aws-selfservice-outputs.json" \
+    || warn "AWS self-service role was not created — the site will show the AWS options as unavailable"
 fi
 
 # ---- 3. Argo CD on the platform cluster, then GitOps does the rest ----
