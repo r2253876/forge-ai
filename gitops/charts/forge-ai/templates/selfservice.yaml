@@ -1,0 +1,130 @@
+{{- if eq (toString .Values.selfService.enabled) "true" }}
+{{- $ss := .Values.selfService }}
+# Pathwright API — self-service golden paths (team spaces, storage, PostgreSQL).
+# Azure: the Crossplane workload identity (Contributor on the Crossplane resource group only).
+# Kubernetes: may create/delete team namespaces and their quota/defaults — nothing else.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $ss.namespace }}
+  labels:
+    forge.io/owner: platform-team
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pathwright-api
+  namespace: {{ $ss.namespace }}
+  annotations:
+    azure.workload.identity/client-id: {{ required "selfService.azureClientId is required" $ss.azureClientId | quote }}
+    azure.workload.identity/tenant-id: {{ $ss.tenantId | quote }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pathwright-api
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list, create, delete]
+  - apiGroups: [""]
+    resources: [resourcequotas, limitranges]
+    verbs: [get, list, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pathwright-api
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pathwright-api }
+subjects:
+  - { kind: ServiceAccount, name: pathwright-api, namespace: {{ $ss.namespace }} }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pathwright-api-code
+  namespace: {{ $ss.namespace }}
+data:
+  platform_api.py: |
+{{ .Files.Get "files/platform_api.py" | indent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pathwright-api
+  namespace: {{ $ss.namespace }}
+  labels: { app.kubernetes.io/name: pathwright-api, app.kubernetes.io/part-of: forge, forge.io/owner: platform-team }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: pathwright-api }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pathwright-api
+        app.kubernetes.io/part-of: forge
+        forge.io/owner: platform-team
+        azure.workload.identity/use: "true"
+      annotations:
+        checksum/code: {{ .Files.Get "files/platform_api.py" | sha256sum }}
+    spec:
+      serviceAccountName: pathwright-api
+      {{- include "forge-ai.podSecurity" . | nindent 6 }}
+      containers:
+        - name: api
+          image: {{ .Values.image }}
+          command: ["python", "-u", "/app/platform_api.py"]
+          env:
+            - { name: AZ_SUBSCRIPTION_ID, value: {{ required "selfService.subscriptionId is required" $ss.subscriptionId | quote }} }
+            - { name: AZ_RESOURCE_GROUP, value: {{ required "selfService.resourceGroup is required" $ss.resourceGroup | quote }} }
+            - { name: PG_SUBNET_ID, value: {{ $ss.postgresSubnetId | quote }} }
+            - { name: PG_DNS_ZONE_ID, value: {{ $ss.postgresDnsZoneId | quote }} }
+            - { name: MAX_TEAM_SPACES, value: {{ $ss.limits.teamSpaces | quote }} }
+            - { name: MAX_STORAGE, value: {{ $ss.limits.storage | quote }} }
+            - { name: MAX_POSTGRES, value: {{ $ss.limits.postgres | quote }} }
+            - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /healthz, port: http } }
+          livenessProbe: { httpGet: { path: /healthz, port: http } }
+          resources:
+            requests: { cpu: 20m, memory: 48Mi }
+            limits: { memory: 128Mi }
+          {{- include "forge-ai.containerSecurity" . | nindent 10 }}
+          volumeMounts:
+            - { name: code, mountPath: /app, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: code
+          configMap: { name: pathwright-api-code }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pathwright-api
+  namespace: {{ $ss.namespace }}
+spec:
+  selector: { app.kubernetes.io/name: pathwright-api }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+# Only the Pathwright site (forge-chat) may call the API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pathwright-api-from-site
+  namespace: {{ $ss.namespace }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: pathwright-api }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ .Values.chat.namespace }} }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: forge-chat }
+      ports: [{ port: http }]
+{{- end }}

@@ -61,6 +61,18 @@ else
   warn "platform cluster not found — skipping Kubernetes clean-up (the sweep still runs)"
 fi
 
+# Pathwright self-service resources (storage, PostgreSQL) are deleted first, so the database is
+# out of its delegated subnet before Terraform removes the network.
+CP_RG="rg-forge-$MODE-crossplane"
+if az group show -n "$CP_RG" >/dev/null 2>&1; then
+  PW_IDS=$(az resource list -g "$CP_RG" --tag pathwright=true --query "[].id" -o tsv)
+  if [ -n "$PW_IDS" ]; then
+    log "   deleting $(wc -l <<<"$PW_IDS" | tr -d ' ') Pathwright self-service resources (databases take a few minutes)"
+    # shellcheck disable=SC2086  # one id per word
+    az resource delete --ids $PW_IDS >/dev/null || warn "some Pathwright resources were not deleted — the sweep below will catch them"
+  fi
+fi
+
 log "3/5 deleting Kubernetes load balancers and volumes on EKS"
 if [ "$MODE" = "showcase" ]; then
   EKS_NAME="forge-$MODE"   # fixed name, so this also works from a fresh CI runner

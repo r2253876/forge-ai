@@ -5,6 +5,7 @@
 #   argocd       platform cluster  → admin on the apps and DR clusters (Argo CD hub)
 #                                    + AWS role via the federation stack (no AWS keys)
 #   crossplane   platform cluster  → creates Azure resources ONLY in the crossplane RG
+#                                    (Crossplane and the Pathwright self-service API)
 #   ai-gateway   apps cluster      → calls Azure OpenAI (Entra auth, keys are disabled)
 #   backstage    platform cluster  → reads its GitHub token from the base Key Vault
 # ---------------------------------------------------------------------------
@@ -21,7 +22,10 @@ locals {
     }
     crossplane = {
       issuer   = local.platform_issuer
-      subjects = ["system:serviceaccount:crossplane-system:provider-azure"]
+      subjects = [
+        "system:serviceaccount:crossplane-system:provider-azure",
+        "system:serviceaccount:pathwright:pathwright-api", # Pathwright self-service API (same RG-scoped rights)
+      ]
     }
     ai-gateway = {
       issuer   = local.apps_cluster.oidc_issuer_url

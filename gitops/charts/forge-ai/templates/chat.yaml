@@ -33,6 +33,7 @@ spec:
           env:
             - { name: GATEWAY_URL, value: "http://ai-gateway.{{ .Values.gateway.namespace }}.svc.cluster.local/v1/chat/completions" }
             - { name: TEAM, value: {{ .Values.chat.team | quote }} }
+            - { name: PLATFORM_API_URL, value: "http://pathwright-api.{{ .Values.selfService.namespace }}.svc.cluster.local" }
             - { name: TEAM_DAILY_TOKENS, value: {{ .Values.gateway.teamDailyTokens | quote }} }
             - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
           ports: [{ name: http, containerPort: 8080 }]

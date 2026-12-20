@@ -28,6 +28,15 @@ spec:
             openai:
               endpoint: '{{ index .metadata.annotations "forge.io/openai-endpoint" }}'
               deployment: '{{ index .metadata.annotations "forge.io/openai-deployment" }}'
+            # Self-service runs where the Crossplane identity is trusted: the platform cluster.
+            selfService:
+              enabled: '{{ eq (index .metadata.labels "forge.io/platform" | default "false") "true" }}'
+              azureClientId: '{{ index .metadata.annotations "forge.io/crossplane-client-id" }}'
+              tenantId: '{{ index .metadata.annotations "forge.io/tenant-id" }}'
+              subscriptionId: '{{ index .metadata.annotations "forge.io/subscription-id" }}'
+              resourceGroup: '{{ index .metadata.annotations "forge.io/crossplane-rg" }}'
+              postgresSubnetId: '{{ index .metadata.annotations "forge.io/postgres-subnet-id" }}'
+              postgresDnsZoneId: '{{ index .metadata.annotations "forge.io/postgres-dns-zone" }}'
       destination: { server: "{{ .server }}", namespace: forge-ai }
       syncPolicy:
         automated: { prune: true, selfHeal: true }
