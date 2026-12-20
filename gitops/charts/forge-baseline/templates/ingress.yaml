@@ -23,6 +23,11 @@ spec:
   hosts: ["*"]
   gateways: [forge]
   http:
+    {{- if eq (toString .Values.aiDemo) "true" }}
+    - match: [{ uri: { prefix: /ai } }]
+      route:
+        - destination: { host: forge-chat.team-demo.svc.cluster.local, port: { number: 80 } }
+    {{- end }}
     - route:
         - destination: { host: forge-home.forge-system.svc.cluster.local, port: { number: 80 } }
 {{- end }}

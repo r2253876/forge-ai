@@ -33,7 +33,9 @@ variable "openai_model" {
     sku      = string
     capacity = number # thousands of tokens per minute
   })
-  default = { name = "gpt-4.1-mini", version = "2025-04-14", sku = "GlobalStandard", capacity = 20 }
+  # gpt-4.1-mini (2025-04-14) was retired 2026-10-14. Check what your region offers before changing:
+  #   az cognitiveservices model list -l <region> -o table   (pipeline: AZ_OPENAI_MODEL / AZ_OPENAI_MODEL_VERSION)
+  default = { name = "gpt-5-mini", version = "2025-08-07", sku = "GlobalStandard", capacity = 20 }
 }
 variable "openai_enabled" {
   description = "Create the Azure OpenAI account. Free-trial subscriptions get 0 quota: keep false until you upgrade to pay-as-you-go."

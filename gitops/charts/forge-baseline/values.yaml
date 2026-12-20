@@ -1,6 +1,7 @@
 clusterName: local
 cloud: azure          # azure | aws | local — picks the ingress gateway (none on local)
 dr: "false"
+aiDemo: "false"     # "true" adds the /ai route to Forge Chat (set from the cluster label forge.io/ai)
 aiGateway:
   azureClientId: ""
   tenantId: ""

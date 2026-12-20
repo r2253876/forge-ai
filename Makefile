@@ -75,6 +75,7 @@ lint: ## shellcheck + yamllint + helm lint
 	shellcheck -x -S warning scripts/*.sh bootstrap/*.sh
 	yamllint -c .yamllint.yaml .
 	helm lint gitops/charts/forge-baseline
+	helm lint gitops/charts/forge-ai --set openai.endpoint=https://example.openai.azure.com/
 
 validate: ## terraform validate every stack (no backend)
 	@for d in infra/base/azure infra/base/aws infra/stacks/azure infra/stacks/aws infra/stacks/federation; do \

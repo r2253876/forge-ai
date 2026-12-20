@@ -28,6 +28,7 @@ spec:
             clusterName: "{{ .name }}"
             cloud: '{{ index .metadata.labels "forge.io/cloud" }}'
             dr: '{{ eq (index .metadata.labels "forge.io/dr" | default "false") "true" }}'
+            aiDemo: '{{ eq (index .metadata.labels "forge.io/ai" | default "false") "true" }}'
             aiGateway:
               azureClientId: '{{ index .metadata.annotations "forge.io/ai-gateway-client-id" }}'
               tenantId: '{{ index .metadata.annotations "forge.io/tenant-id" }}'

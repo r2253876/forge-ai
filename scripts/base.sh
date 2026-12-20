@@ -12,6 +12,7 @@ AZ_VARS=(-var "owner_email=$OWNER_EMAIL" -var "admin_ip=$ADMIN_IP" -var "github_
          -var "location=$AZ_LOCATION" -var "openai_location=$AZ_OPENAI_LOCATION"
          -var "tf_state_storage_account=$TF_STATE_SA" -var "monthly_budget=$AZURE_BUDGET"
          -var "openai_enabled=${AZ_OPENAI_ENABLED:-true}"
+         -var "openai_model={name=\"${AZ_OPENAI_MODEL:-gpt-5-mini}\",version=\"${AZ_OPENAI_MODEL_VERSION:-2025-08-07}\",sku=\"${AZ_OPENAI_SKU:-GlobalStandard}\",capacity=${AZ_OPENAI_CAPACITY:-20}}"
          -var "github_oidc_subject_prefixes=$(prefixes_json)")
 AWS_VARS=(-var "owner_email=$OWNER_EMAIL" -var "github_repo=$GITHUB_REPO" -var "region=$AWS_REGION"
           -var "tf_state_bucket=$TF_STATE_BUCKET" -var "monthly_budget=$AWS_BUDGET"

@@ -14,6 +14,8 @@ declare -A DEFAULTS=(
   [LAB_SPOT_POOL]=false           [AZ_MONITORING]=false               [AZ_OPENAI_ENABLED]=false
   [FORGE_MAX_HOURS]=4              [AZ_ADMIN_OBJECT_ID]=""
   [AZ_ZONES]=""
+  [AZ_OPENAI_MODEL]=gpt-5-mini     [AZ_OPENAI_MODEL_VERSION]=2025-08-07
+  [AZ_OPENAI_SKU]=GlobalStandard   [AZ_OPENAI_CAPACITY]=20
 )
 get() { jq -r --arg k "$1" '.[$k] // empty' <<<"$VARS_JSON"; }
 

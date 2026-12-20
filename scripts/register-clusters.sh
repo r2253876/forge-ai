@@ -115,15 +115,18 @@ aks_config() { # ca
 
 # Platform cluster registers itself (in lab mode it also runs the apps).
 APPS_LABEL=$([ "$MODE" = "lab" ] && echo '"true"' || echo '"false"')
+# AI gateway runs where apps run (its identity trusts the apps cluster) — only if the base layer has OpenAI
+HAS_AI=$([ -n "$(jq -r '.openai.value.endpoint // ""' <<<"$AZ_OUT")" ] && echo true || echo false)
+PLATFORM_AI=$([ "$MODE" = "lab" ] && echo "\"$HAS_AI\"" || echo '"false"')
 cluster_secret platform "https://kubernetes.default.svc" \
-  "{\"forge.io/platform\":\"true\",\"forge.io/apps\":$APPS_LABEL,\"forge.io/cloud\":\"azure\"}" \
+  "{\"forge.io/platform\":\"true\",\"forge.io/apps\":$APPS_LABEL,\"forge.io/ai\":$PLATFORM_AI,\"forge.io/cloud\":\"azure\"}" \
   '{"tlsClientConfig":{"insecure":false}}'
 
 if [ "$MODE" = "showcase" ]; then
   APPS_RG=$(jq -r .apps.value.resource_group <<<"$AZ_OUT"); APPS_AKS=$(jq -r .apps.value.name <<<"$AZ_OUT")
   log "registering $APPS_AKS"
   cluster_secret azure-apps "https://$(jq -r .apps.value.fqdn <<<"$AZ_OUT"):443" \
-    '{"forge.io/apps":"true","forge.io/cloud":"azure"}' "$(aks_config "$(aks_ca "$APPS_RG" "$APPS_AKS")")"
+    "{\"forge.io/apps\":\"true\",\"forge.io/ai\":\"$HAS_AI\",\"forge.io/cloud\":\"azure\"}" "$(aks_config "$(aks_ca "$APPS_RG" "$APPS_AKS")")"
 
   if [ "$(jq -r .dr.value <<<"$AZ_OUT")" != "null" ]; then
     DR_RG=$(jq -r .dr.value.resource_group <<<"$AZ_OUT"); DR_AKS=$(jq -r .dr.value.name <<<"$AZ_OUT")

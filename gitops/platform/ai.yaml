@@ -1,0 +1,34 @@
+# Forge AI gateway + Forge Chat on every Azure cluster that runs apps AND has Azure OpenAI
+# (label forge.io/ai=true, set by scripts/register-clusters.sh when the base layer has OpenAI).
+# The gateway signs in with the cluster's ai-gateway workload identity — no keys anywhere.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: forge-ai
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "4" }
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: { forge.io/ai: "true" }
+  template:
+    metadata:
+      name: "ai-{{ .name }}"
+    spec:
+      project: platform
+      source:
+        repoURL: https://github.com/r2253876/forge-ai.git
+        targetRevision: main
+        path: gitops/charts/forge-ai
+        helm:
+          valuesObject:
+            openai:
+              endpoint: '{{ index .metadata.annotations "forge.io/openai-endpoint" }}'
+              deployment: '{{ index .metadata.annotations "forge.io/openai-deployment" }}'
+      destination: { server: "{{ .server }}", namespace: forge-ai }
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        retry: { limit: 10, backoff: { duration: 30s, factor: 2, maxDuration: 5m } }

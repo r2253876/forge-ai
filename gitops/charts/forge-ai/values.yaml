@@ -1,0 +1,15 @@
+# Filled per cluster by the ApplicationSet (gitops/platform/ai.yaml) from the cluster registration.
+openai:
+  endpoint: ""          # https://oai-forge-xxxxxx.openai.azure.com/
+  deployment: forge-default
+  reasoningEffort: low   # GPT-5 / o-series; ignored automatically by models that do not support it
+gateway:
+  namespace: forge-ai
+  serviceAccount: ai-gateway     # created by forge-baseline, annotated with the workload identity client ID
+  teamDailyTokens: 50000         # per team per day; 429 when used up
+  maxTokensPerRequest: 2000    # reasoning models spend part of this on thinking
+chat:
+  enabled: true
+  namespace: team-demo
+  team: team-demo
+image: python:3.12-slim          # official image; code is mounted from a ConfigMap (no custom image to build)
