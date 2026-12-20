@@ -4,7 +4,7 @@
 # (pathwright/pathwright-api). The Pathwright API swaps its Kubernetes token for short-lived
 # AWS credentials — no AWS keys exist anywhere. The role may only create, read and delete
 # Pathwright resources: names start with "pw-", instances must be tagged pathwright=true and
-# be t3.micro, databases db.t4g.micro (checked by the API; RDS IAM has no class condition).
+# be t3.micro/t3.small; database classes are limited by the API (RDS IAM has no class condition).
 terraform {
   required_version = ">= 1.10.0"
   required_providers {
@@ -135,13 +135,13 @@ data "aws_iam_policy_document" "pathwright" {
     }
   }
   statement {
-    sid       = "Ec2RunOnlyTaggedT3Micro"
+    sid       = "Ec2RunOnlyTaggedSmallT3"
     actions   = ["ec2:RunInstances"]
     resources = ["arn:${local.p}:ec2:${local.r}:${local.acct}:instance/*"]
     condition {
       test     = "StringEquals"
       variable = "ec2:InstanceType"
-      values   = ["t3.micro"]
+      values   = ["t3.micro", "t3.small"]
     }
     condition {
       test     = "StringEquals"

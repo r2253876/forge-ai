@@ -1,15 +1,16 @@
 """Pathwright API — self-service golden paths behind the Pathwright site.
 
-Developers pick a team and a resource; sizes, networks and security are fixed by the platform.
+Developers pick a resource, a region and a configuration from fixed lists (the guardrails), see the
+estimated cost, confirm, and the platform builds it with secure settings they cannot change.
 
   Kubernetes  team space   namespace + quota + defaults + Pod Security "restricted" + AI gateway access
-  Azure       storage      Storage account: Entra ID only (shared keys off), no anonymous access, TLS 1.2
-              postgres     PostgreSQL Flexible B1ms: private network only, Entra ID only
-              vm           Ubuntu 24.04 VM (B1s): no public IP, no stored credentials
+  Azure       storage      Storage account (Hot/Cool): Entra ID only, no anonymous access, TLS 1.2
+              postgres     PostgreSQL Flexible (B1ms/B2s): private network only, Entra ID only
+              vm           Ubuntu 24.04 VM (B-series v2): no public IP, no stored credentials
   AWS         s3           S3 bucket: public access blocked, versioning, encrypted
-              dynamodb     DynamoDB table: on-demand (pay per request)
-              rds          RDS PostgreSQL db.t4g.micro: private, encrypted, IAM auth
-              ec2          EC2 t3.micro (Amazon Linux 2023): no public IP, no key pair, IMDSv2
+              dynamodb     DynamoDB table: on-demand or provisioned 5/5
+              rds          RDS PostgreSQL (t4g.micro/small): private, encrypted, IAM auth
+              ec2          EC2 (t3.micro/small, Amazon Linux 2023): no public IP, no key pair, IMDSv2
 
 Keyless everywhere:
   Azure       the pod's workload identity (Crossplane identity: Contributor on the Crossplane RG only)
@@ -40,8 +41,8 @@ SUB = os.environ["AZ_SUBSCRIPTION_ID"]
 RG = os.environ["AZ_RESOURCE_GROUP"]
 PG_SUBNET = os.environ.get("PG_SUBNET_ID", "")
 PG_DNS_ZONE = os.environ.get("PG_DNS_ZONE_ID", "")
-VM_LOCATION = os.environ.get("VM_LOCATION", "")          # empty = same region as the resource group
-VM_SIZE = os.environ.get("VM_SIZE", "Standard_B1s")
+# Regions developers may pick for Azure VMs (where this subscription gets B-series capacity and quota).
+VM_LOCATIONS = [r.strip() for r in os.environ.get("VM_LOCATIONS", "").split(",") if r.strip()]
 AWS_ROLE = os.environ.get("AWS_ROLE_ARN", "")
 AWS_REGION = os.environ.get("AWS_REGION", "ap-south-1")
 AWS_TOKEN_FILE = os.environ.get("AWS_WEB_IDENTITY_TOKEN_FILE", "/var/run/secrets/aws/token")
@@ -49,30 +50,61 @@ FORGE_ENV = os.environ.get("FORGE_ENV", "lab")
 PORT = int(os.environ.get("PORT", "8080"))
 DEFAULT_LIMITS = {"team": 4, "storage": 3, "postgres": 1, "vm": 1, "s3": 3, "dynamodb": 3, "rds": 1, "ec2": 1}
 LIMITS = {**DEFAULT_LIMITS, **json.loads(os.environ.get("LIMITS_JSON") or "{}")}
-# Estimated list prices in USD per hour while the resource exists (compute + its disk), for the regions
-# above. Storage-type resources are billed per GB used, so they show ~$0 when empty. Override per
-# cluster with PRICES_JSON. Free tiers can make the AWS ones $0.
-DEFAULT_PRICES = {"team": 0.0, "storage": 0.0, "postgres": 0.025, "vm": 0.014,
-                  "s3": 0.0, "dynamodb": 0.0, "rds": 0.022, "ec2": 0.012}
-PRICES = {**DEFAULT_PRICES, **json.loads(os.environ.get("PRICES_JSON") or "{}")}
-PROTECTED_NS = {"team-demo"}            # created by the baseline chart; never deleted from the site
-
-ARM = "https://management.azure.com"
-AUTHORITY = os.environ.get("AZURE_AUTHORITY_HOST", "https://login.microsoftonline.com/").rstrip("/")
-K8S = "https://kubernetes.default.svc"
-SA_DIR = "/var/run/secrets/kubernetes.io/serviceaccount"
+# Estimated list prices, USD per hour while the resource exists, split into what you pay for.
+# Storage-type resources bill per GB or request, so they are ~$0 while empty/idle. Free tiers can
+# make the AWS ones $0. Override any option's total with PRICES_JSON {"<type>:<option>": 0.05}.
+PRICE_OVERRIDES = json.loads(os.environ.get("PRICES_JSON") or "{}")
 
 
-def per_month(h):
-    return h * 730
+def opt(oid, label, detail, items, default=False):
+    return {"id": oid, "label": label, "detail": detail, "default": default,
+            "items": [{"item": i, "hour": h} for i, h in items]}
 
 
-def cost_label(kind):
-    p = PRICES[kind]
-    if p == 0:
-        return {"team": "Free", "storage": "≈ $0 while empty", "s3": "≈ $0 while empty",
-                "dynamodb": "≈ $0 when idle"}.get(kind, "≈ $0")
-    return f"≈ ${p:.3f} / hour (~${per_month(p):.0f} / month)"
+OPTIONS = {
+    "team": [opt("standard", "Standard team space", "2 CPU / 4 GiB requests quota, 20 pods",
+                 [("Kubernetes namespace (shared cluster)", 0.0)], True)],
+    "storage": [opt("lrs-hot", "Standard LRS · Hot", "Frequent access; $0.02/GB-month stored",
+                    [("Storage account (pay per GB stored)", 0.0)], True),
+                opt("lrs-cool", "Standard LRS · Cool", "Infrequent access; $0.01/GB-month stored",
+                    [("Storage account (pay per GB stored)", 0.0)])],
+    "postgres": [opt("B1ms", "Burstable B1ms", "1 vCore, 2 GiB RAM, 32 GB storage",
+                     [("Compute B1ms", 0.0207), ("Storage 32 GB", 0.0045)], True),
+                 opt("B2s", "Burstable B2s", "2 vCores, 4 GiB RAM, 32 GB storage",
+                     [("Compute B2s", 0.0828), ("Storage 32 GB", 0.0045)])],
+    "vm": [opt("Standard_B2ats_v2", "B2ats v2", "2 vCPU (burstable), 1 GiB RAM, 30 GB disk",
+               [("Compute B2ats_v2", 0.0104), ("OS disk 30 GB (Standard HDD)", 0.0021)], True),
+           opt("Standard_B2als_v2", "B2als v2", "2 vCPU (burstable), 4 GiB RAM, 30 GB disk",
+               [("Compute B2als_v2", 0.0416), ("OS disk 30 GB (Standard HDD)", 0.0021)]),
+           opt("Standard_B2as_v2", "B2as v2", "2 vCPU (burstable), 8 GiB RAM, 30 GB disk",
+               [("Compute B2as_v2", 0.0832), ("OS disk 30 GB (Standard HDD)", 0.0021)])],
+    "s3": [opt("standard", "S3 Standard", "Versioning on; $0.025/GB-month stored",
+               [("Bucket (pay per GB stored and requests)", 0.0)], True)],
+    "dynamodb": [opt("on-demand", "On-demand", "Pay per request, no idle cost",
+                     [("Table (pay per request)", 0.0)], True),
+                 opt("provisioned-5", "Provisioned 5 RCU / 5 WCU", "Fixed capacity (inside the free tier)",
+                     [("5 write units", 0.0033), ("5 read units", 0.0007)])],
+    "rds": [opt("db.t4g.micro", "db.t4g.micro", "2 vCPU (burstable), 1 GiB RAM, 20 GB gp2",
+                [("Instance db.t4g.micro", 0.018), ("Storage 20 GB gp2", 0.0036)], True),
+            opt("db.t4g.small", "db.t4g.small", "2 vCPU (burstable), 2 GiB RAM, 20 GB gp2",
+                [("Instance db.t4g.small", 0.036), ("Storage 20 GB gp2", 0.0036)])],
+    "ec2": [opt("t3.micro", "t3.micro", "2 vCPU (burstable), 1 GiB RAM, 8 GB gp3",
+                [("Instance t3.micro", 0.0112), ("Root volume 8 GB gp3", 0.0009)], True),
+            opt("t3.small", "t3.small", "2 vCPU (burstable), 2 GiB RAM, 8 GB gp3",
+                [("Instance t3.small", 0.0224), ("Root volume 8 GB gp3", 0.0009)])],
+}
+for _kind, _opts in OPTIONS.items():
+    for _o in _opts:
+        _o["hour"] = round(PRICE_OVERRIDES.get(f"{_kind}:{_o['id']}", sum(i["hour"] for i in _o["items"])), 4)
+
+
+def option(kind, oid):
+    opts = OPTIONS[kind]
+    return next((o for o in opts if o["id"] == oid), None) or next(o for o in opts if o["default"])
+
+
+def price_for(kind, oid=None):
+    return option(kind, oid)["hour"]
 
 
 CATALOG = [
@@ -86,35 +118,67 @@ CATALOG = [
                   "Locally redundant (cheapest)"]},
     {"type": "postgres", "cloud": "Azure", "title": "PostgreSQL", "icon": "🐘", "eta": "~6-8 minutes",
      "summary": "Azure Database for PostgreSQL 16 for a team's service.",
-     "includes": ["Burstable B1ms, 32 GB", "Private network only (no public endpoint)",
-                  "Entra ID sign-in only (no passwords)", "7-day backups"]},
+     "includes": ["Private network only (no public endpoint)", "Entra ID sign-in only (no passwords)",
+                  "7-day backups", "Region of the platform network"]},
     {"type": "vm", "cloud": "Azure", "title": "Virtual machine", "icon": "🖥️", "eta": "~1-2 minutes",
      "summary": "Ubuntu 24.04 VM for a quick experiment.",
-     "includes": [f"Size {VM_SIZE.removeprefix('Standard_')}, 30 GB disk", "No public IP address",
-                  "No stored credentials (manage with Run Command)", "Disk and network card deleted with it"]},
+     "includes": ["No public IP address", "No stored credentials (manage with Run Command)",
+                  "Disk and network card deleted with it", "Private network per region"]},
     {"type": "s3", "cloud": "AWS", "title": "S3 bucket", "icon": "🪣", "eta": "~5 seconds",
      "summary": "Amazon S3 bucket for a team's objects.",
      "includes": ["All public access blocked", "Versioning on", "Encrypted at rest (SSE-S3)",
                   "Bucket owner enforced (no ACLs)"]},
     {"type": "dynamodb", "cloud": "AWS", "title": "DynamoDB table", "icon": "⚡", "eta": "~10 seconds",
-     "summary": "Serverless key-value table, pay per request.",
-     "includes": ["On-demand capacity (no idle cost)", "Partition key: pk (string)",
-                  "Encrypted at rest", "Free tier: 25 GB"]},
+     "summary": "Serverless key-value table.",
+     "includes": ["Partition key: pk (string)", "Encrypted at rest", "Free tier: 25 GB", "Deleted with the lab"]},
     {"type": "rds", "cloud": "AWS", "title": "RDS PostgreSQL", "icon": "🐘", "eta": "~8-10 minutes",
      "summary": "Amazon RDS for PostgreSQL for a team's service.",
-     "includes": ["db.t4g.micro, 20 GB", "Not publicly accessible", "Encrypted, IAM database auth",
-                  "Free-tier eligible"]},
+     "includes": ["Not publicly accessible", "Encrypted, IAM database auth", "1-day backups", "Free-tier eligible (micro)"]},
     {"type": "ec2", "cloud": "AWS", "title": "EC2 instance", "icon": "🖥️", "eta": "~1 minute",
      "summary": "Amazon Linux 2023 instance for a quick experiment.",
-     "includes": ["t3.micro: 2 vCPU, 1 GB RAM", "No public IP, no SSH key pair",
-                  "IMDSv2 required", "Free-tier eligible"]},
+     "includes": ["No public IP, no SSH key pair", "IMDSv2 required", "Encrypted root volume (default)",
+                  "Free-tier eligible (micro)"]},
 ]
-for _c in CATALOG:
-    _c["cost"] = cost_label(_c["type"])
-    _c["price_hour"] = PRICES[_c["type"]]
-    _c["available"] = _c["cloud"] != "AWS" or bool(AWS_ROLE)
-    if not _c["available"]:
-        _c["unavailable_reason"] = "AWS self-service is not connected on this cluster."
+
+
+def regions_for(kind):
+    if kind == "team":
+        return ["this cluster"]
+    if kind in ("s3", "dynamodb", "rds", "ec2"):
+        return [AWS_REGION]
+    if kind == "postgres":
+        return [location()]          # must sit in the platform's private network
+    if kind == "vm":
+        return VM_LOCATIONS or [location()]
+    return list(dict.fromkeys([location(), *VM_LOCATIONS]))   # storage: platform region first
+
+
+def catalog():
+    out = []
+    for c in CATALOG:
+        item = dict(c, options=OPTIONS[c["type"]], available=c["cloud"] != "AWS" or bool(AWS_ROLE))
+        item["from_hour"] = min(o["hour"] for o in item["options"])
+        if not item["available"]:
+            item["unavailable_reason"] = "AWS self-service is not connected on this cluster."
+            item["regions"] = []
+        else:
+            item["regions"] = regions_for(c["type"])
+        out.append(item)
+    return out
+
+
+PROTECTED_NS = {"team-demo"}            # created by the baseline chart; never deleted from the site
+
+ARM = "https://management.azure.com"
+AUTHORITY = os.environ.get("AZURE_AUTHORITY_HOST", "https://login.microsoftonline.com/").rstrip("/")
+K8S = "https://kubernetes.default.svc"
+SA_DIR = "/var/run/secrets/kubernetes.io/serviceaccount"
+
+
+def per_month(h):
+    return h * 730
+
+
 
 _lock = threading.Lock()
 _cache = {}
@@ -364,12 +428,15 @@ def list_azure():
         if not kind:
             continue
         status = AZ_STATE.get(r.get("provisioningState"), "Creating")
-        detail = {"storage": f"https://{r['name']}.blob.core.windows.net",
-                  "postgres": f"{r['name']}.postgres.database.azure.com (private)",
-                  "vm": ", ".join(x for x in (VM_SIZE, "Ubuntu 24.04", r.get("location", ""), "no public IP") if x)}[kind]
+        tg = r.get("tags", {})
+        o = option(kind, tg.get("pathwright-option"))
+        detail = {"storage": f"{o['label']}, https://{r['name']}.blob.core.windows.net",
+                  "postgres": f"{o['label']}, {r['name']}.postgres.database.azure.com (private)",
+                  "vm": f"{o['label']}, Ubuntu 24.04, no public IP"}[kind]
         if kind == "postgres" and status == "Ready":
             ensure_pg_admin(r["name"])
-        out.append({"type": kind, "cloud": "Azure", "name": r["name"], "id": r["name"],
+        out.append({"type": kind, "cloud": "Azure", "name": r["name"], "id": r["name"], "option": o["id"],
+                    "region": r.get("location", ""),
                     "team": r.get("tags", {}).get("pathwright-team", "?"), "status": status,
                     "created": r.get("createdTime", ""), "deletable": True, "detail": detail,
                     "portal": f"https://portal.azure.com/#@/resource{r['id']}"})
@@ -390,6 +457,7 @@ def list_aws():
         name = b.findtext("Name")
         if name and name.startswith("pw-"):
             out.append({"type": "s3", "cloud": "AWS", "name": name, "id": name, "team": team_from_name(name),
+                        "region": AWS_REGION, "option": "standard",
                         "status": "Ready", "created": b.findtext("CreationDate", ""), "deletable": True,
                         "detail": f"s3://{name} ({AWS_REGION})",
                         "portal": f"https://s3.console.aws.amazon.com/s3/buckets/{name}?region={AWS_REGION}"})
@@ -402,9 +470,10 @@ def list_aws():
         except ApiError:
             continue
         st = {"ACTIVE": "Ready", "CREATING": "Creating", "DELETING": "Deleting"}.get(t.get("TableStatus"), "Creating")
+        mode = "on-demand" if (t.get("BillingModeSummary") or {}).get("BillingMode") == "PAY_PER_REQUEST" else "provisioned-5"
         out.append({"type": "dynamodb", "cloud": "AWS", "name": name, "id": name, "team": team_from_name(name),
                     "status": st, "created": _iso(t.get("CreationDateTime", time.time())), "deletable": True,
-                    "detail": "On-demand, key: pk",
+                    "region": AWS_REGION, "option": mode, "detail": f"{option('dynamodb', mode)['label']}, key: pk",
                     "portal": f"{console}/dynamodbv2/home?region={AWS_REGION}#table?name={name}"})
     # RDS
     x = aws_query("rds", "DescribeDBInstances", {}, "2014-10-31")
@@ -416,9 +485,10 @@ def list_aws():
         st = ("Ready" if raw == "available" else "Deleting" if raw == "deleting"
               else "Failed" if raw.startswith(("failed", "incompatible", "inaccessible")) else "Creating")
         host = db.findtext("Endpoint/Address") or "endpoint pending"
+        cls = db.findtext("DBInstanceClass", "db.t4g.micro")
         out.append({"type": "rds", "cloud": "AWS", "name": name, "id": name, "team": team_from_name(name),
                     "status": st, "created": db.findtext("InstanceCreateTime") or "", "deletable": st != "Deleting",
-                    "detail": f"{host} (private)",
+                    "region": AWS_REGION, "option": cls, "detail": f"{cls}, {host} (private)",
                     "portal": f"{console}/rds/home?region={AWS_REGION}#database:id={name}"})
     # EC2
     x = aws_query("ec2", "DescribeInstances", {
@@ -435,7 +505,8 @@ def list_aws():
             out.append({"type": "ec2", "cloud": "AWS", "name": tags.get("Name", iid), "id": iid,
                         "team": tags.get("pathwright-team", "?"), "status": st, "created": it.findtext("launchTime", ""),
                         "deletable": st != "Deleting",
-                        "detail": f"{iid}, t3.micro, private IP {it.findtext('privateIpAddress') or '-'}",
+                        "region": AWS_REGION, "option": it.findtext("instanceType", "t3.micro"),
+                        "detail": f"{iid}, {it.findtext('instanceType')}, private IP {it.findtext('privateIpAddress') or '-'}",
                         "portal": f"{console}/ec2/home?region={AWS_REGION}#InstanceDetails:instanceId={iid}"})
     return out
 
@@ -461,10 +532,10 @@ def list_resources(fresh=False):
             warnings.append(f"{label}: {getattr(e, 'message', str(e))[:200]}")
             log("list_error", cloud=label, error=str(e)[:300])
     for r in out:
-        r["price_hour"] = PRICES.get(r["type"], 0.0)
+        r["price_hour"] = price_for(r["type"], r.get("option"))
         r["cost_so_far"] = round(r["price_hour"] * _hours_since(r.get("created", "")), 4) \
             if r["status"] in ("Ready", "Creating", "Deleting") else 0.0
-    order = {k: i for i, k in enumerate(DEFAULT_LIMITS)}
+    order = {k: i for i, k in enumerate(OPTIONS)}
     out.sort(key=lambda x: (order.get(x["type"], 99), x.get("created", "")))
     running = [r for r in out if r["status"] in ("Ready", "Creating")]
     value = {"resources": out, "warnings": warnings, "totals": {
@@ -499,9 +570,15 @@ def create(req):
     kind = req.get("type")
     if kind not in LIMITS:
         raise ApiError(400, "Unknown resource type.")
-    item = next(c for c in CATALOG if c["type"] == kind)
+    item = next(c for c in catalog() if c["type"] == kind)
     if not item["available"]:
         raise ApiError(400, item["unavailable_reason"])
+    oid = req.get("option") or option(kind, None)["id"]
+    if oid not in {o["id"] for o in OPTIONS[kind]}:
+        raise ApiError(400, "Pick one of the offered configurations.")
+    region = req.get("region") or item["regions"][0]
+    if region not in item["regions"]:
+        raise ApiError(400, f"{item['title']} can be created in: {', '.join(item['regions'])}.")
     current = list_resources(fresh=True)["resources"]
     used = sum(1 for r in current if r["type"] == kind and r["status"] != "Deleting" and (kind != "team" or r["deletable"]))
     if used >= LIMITS[kind]:
@@ -525,34 +602,35 @@ def create(req):
     team = req.get("team", "")
     if team not in teams():
         raise ApiError(400, "Pick an existing team space.")
-    s, tags = short(team), tags_kv(team)
+    s, tags = short(team), {**tags_kv(team), "pathwright-option": oid}
     name = {"storage": f"pw{s}{rand(6)}"[:24], "postgres": f"pw-{s}-{rand(5)}", "vm": f"pw-{s}-{rand(4)}",
             "s3": f"pw-{s}-{rand(8)}", "dynamodb": f"pw-{s}-{rand(5)}", "rds": f"pw-{s}-{rand(5)}",
             "ec2": f"pw-{s}-{rand(4)}"}[kind]
     {"storage": create_storage, "postgres": create_postgres, "vm": create_vm, "s3": create_s3,
-     "dynamodb": create_dynamodb, "rds": create_rds, "ec2": create_ec2}[kind](name, tags)
-    return _done(kind, name, team)
+     "dynamodb": create_dynamodb, "rds": create_rds, "ec2": create_ec2}[kind](name, tags, region, oid)
+    return _done(kind, name, team, region, oid)
 
 
-def _done(kind, name, team):
+def _done(kind, name, team, region="", oid=""):
     with _lock:
         _cache.pop("list", None)
-    log("created", type=kind, name=name, team=team)
+    log("created", type=kind, name=name, team=team, region=region, option=oid, est_hour=price_for(kind, oid or None))
     return {"type": kind, "name": name}
 
 
-def create_storage(name, tags):
+def create_storage(name, tags, region, opt_id):
     arm("PUT", f"{rg_path()}/providers/Microsoft.Storage/storageAccounts/{name}", {
-        "location": location(), "kind": "StorageV2", "sku": {"name": "Standard_LRS"}, "tags": tags,
+        "location": region, "kind": "StorageV2", "sku": {"name": "Standard_LRS"}, "tags": tags,
         "properties": {"minimumTlsVersion": "TLS1_2", "allowBlobPublicAccess": False, "allowSharedKeyAccess": False,
-                       "supportsHttpsTrafficOnly": True, "defaultToOAuthAuthentication": True, "accessTier": "Hot"}})
+                       "supportsHttpsTrafficOnly": True, "defaultToOAuthAuthentication": True,
+                       "accessTier": "Cool" if opt_id == "lrs-cool" else "Hot"}})
 
 
-def create_postgres(name, tags):
+def create_postgres(name, tags, region, opt_id):
     if not (PG_SUBNET and PG_DNS_ZONE):
         raise ApiError(500, "The private network for databases is not configured on this cluster.")
     arm("PUT", f"{rg_path()}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{name}", {
-        "location": location(), "tags": tags, "sku": {"name": "Standard_B1ms", "tier": "Burstable"},
+        "location": region, "tags": tags, "sku": {"name": f"Standard_{opt_id}", "tier": "Burstable"},
         "properties": {"version": "16", "createMode": "Default",
                        "storage": {"storageSizeGB": 32, "autoGrow": "Disabled"},
                        "backup": {"backupRetentionDays": 7, "geoRedundantBackup": "Disabled"},
@@ -563,8 +641,8 @@ def create_postgres(name, tags):
                                       "tenantId": os.environ["AZURE_TENANT_ID"]}}}, api="2024-08-01")
 
 
-def create_vm(name, tags):
-    loc = VM_LOCATION or location()
+def create_vm(name, tags, region, opt_id):
+    loc, size = region, opt_id
     infra = {k: v for k, v in tags.items() if k != "pathwright"} | {"pathwright-infra": "true"}
     net = f"{rg_path()}/providers/Microsoft.Network/virtualNetworks/vnet-pw-vms-{loc}"
     try:
@@ -585,7 +663,7 @@ def create_vm(name, tags):
         "name": "ipconfig1", "properties": {"subnet": {"id": f"{net}/subnets/vms"},
                                             "privateIPAllocationMethod": "Dynamic"}}]}}, api="2024-05-01")
     try:
-        _put_vm(name, loc, tags, nic)
+        _put_vm(name, loc, size, tags, nic)
     except ApiError:
         try:   # don't leave the network card behind when Azure refuses the VM (capacity, quota, ...)
             arm("DELETE", nic, api="2024-05-01")
@@ -594,10 +672,10 @@ def create_vm(name, tags):
         raise
 
 
-def _put_vm(name, loc, tags, nic):
+def _put_vm(name, loc, size, tags, nic):
     arm("PUT", f"{rg_path()}/providers/Microsoft.Compute/virtualMachines/{name}", {
         "location": loc, "tags": tags, "properties": {
-            "hardwareProfile": {"vmSize": VM_SIZE},
+            "hardwareProfile": {"vmSize": size},
             "storageProfile": {"imageReference": {"publisher": "Canonical", "offer": "ubuntu-24_04-lts",
                                                   "sku": "server", "version": "latest"},
                                "osDisk": {"createOption": "FromImage", "deleteOption": "Delete", "diskSizeGB": 30,
@@ -610,7 +688,7 @@ def _put_vm(name, loc, tags, nic):
             "diagnosticsProfile": {"bootDiagnostics": {"enabled": True}}}}, api="2024-07-01")
 
 
-def create_s3(name, tags):
+def create_s3(name, tags, region, opt_id):
     s3("PUT", name, xml=(f'<CreateBucketConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
                          f"<LocationConstraint>{AWS_REGION}</LocationConstraint></CreateBucketConfiguration>").encode()
        if AWS_REGION != "us-east-1" else b"")
@@ -624,9 +702,11 @@ def create_s3(name, tags):
     s3("PUT", name, "tagging", f"<Tagging><TagSet>{tagxml}</TagSet></Tagging>".encode())
 
 
-def create_dynamodb(name, tags):
+def create_dynamodb(name, tags, region, opt_id):
+    capacity = ({"BillingMode": "PROVISIONED", "ProvisionedThroughput": {"ReadCapacityUnits": 5, "WriteCapacityUnits": 5}}
+                if opt_id == "provisioned-5" else {"BillingMode": "PAY_PER_REQUEST"})
     aws_json("dynamodb", "DynamoDB_20120810.CreateTable", {
-        "TableName": name, "BillingMode": "PAY_PER_REQUEST",
+        "TableName": name, **capacity,
         "AttributeDefinitions": [{"AttributeName": "pk", "AttributeType": "S"}],
         "KeySchema": [{"AttributeName": "pk", "KeyType": "HASH"}],
         "Tags": [{"Key": k, "Value": v} for k, v in tags.items()]}, "1.0")
@@ -639,9 +719,9 @@ def _tag_params(tags, prefix):
     return out
 
 
-def create_rds(name, tags):
+def create_rds(name, tags, region, opt_id):
     aws_query("rds", "CreateDBInstance", {
-        "DBInstanceIdentifier": name, "DBInstanceClass": "db.t4g.micro", "Engine": "postgres",
+        "DBInstanceIdentifier": name, "DBInstanceClass": opt_id, "Engine": "postgres",
         "AllocatedStorage": "20", "StorageType": "gp2", "StorageEncrypted": "true",
         # Random master password that is never stored or shown; apps use IAM database auth.
         "MasterUsername": "pathwright", "MasterUserPassword": password(30, symbols=False),
@@ -650,11 +730,11 @@ def create_rds(name, tags):
         **_tag_params(tags, "Tags.member")}, "2014-10-31")
 
 
-def create_ec2(name, tags):
+def create_ec2(name, tags, region, opt_id):
     ami = aws_json("ssm", "AmazonSSM.GetParameter",
                    {"Name": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"}, "1.1")
     tags = {**tags, "Name": name}
-    params = {"ImageId": ami["Parameter"]["Value"], "InstanceType": "t3.micro", "MinCount": "1", "MaxCount": "1",
+    params = {"ImageId": ami["Parameter"]["Value"], "InstanceType": opt_id, "MinCount": "1", "MaxCount": "1",
               "MetadataOptions.HttpTokens": "required", "MetadataOptions.HttpEndpoint": "enabled",
               "NetworkInterface.1.DeviceIndex": "0", "NetworkInterface.1.AssociatePublicIpAddress": "false",
               "TagSpecification.1.ResourceType": "instance", "TagSpecification.2.ResourceType": "volume"}
@@ -728,9 +808,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/healthz":
             return self._json(200, {"status": "ok"})
         if self.path == "/api/catalog":
-            return self._run(lambda: {"catalog": CATALOG, "limits": LIMITS,
-                                      "regions": {"azure": location(), "azure_vm": VM_LOCATION or location(),
-                                                  "aws": AWS_REGION if AWS_ROLE else None}})
+            return self._run(lambda: {"catalog": catalog(), "limits": LIMITS})
         if self.path == "/api/teams":
             return self._run(lambda: {"teams": teams()})
         if self.path == "/api/resources":

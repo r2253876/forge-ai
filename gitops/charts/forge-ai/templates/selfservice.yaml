@@ -82,8 +82,7 @@ spec:
             - { name: AZ_RESOURCE_GROUP, value: {{ required "selfService.resourceGroup is required" $ss.resourceGroup | quote }} }
             - { name: PG_SUBNET_ID, value: {{ $ss.postgresSubnetId | quote }} }
             - { name: PG_DNS_ZONE_ID, value: {{ $ss.postgresDnsZoneId | quote }} }
-            - { name: VM_LOCATION, value: {{ $ss.vmLocation | quote }} }
-            - { name: VM_SIZE, value: {{ $ss.vmSize | quote }} }
+            - { name: VM_LOCATIONS, value: {{ join "," $ss.vmLocations | quote }} }
             - { name: AWS_ROLE_ARN, value: {{ $ss.awsRoleArn | quote }} }
             - { name: AWS_REGION, value: {{ $ss.awsRegion | quote }} }
             - { name: AWS_WEB_IDENTITY_TOKEN_FILE, value: /var/run/secrets/aws/token }
