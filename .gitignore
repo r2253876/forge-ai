@@ -13,3 +13,4 @@ backend.hcl
 .terraform.lock.hcl.bak
 # Kube credentials written by scripts
 kubeconfig*
+__pycache__/
