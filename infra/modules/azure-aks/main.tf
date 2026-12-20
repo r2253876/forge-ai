@@ -14,8 +14,9 @@ variable "location" { type = string }
 variable "resource_group_name" { type = string }
 variable "subnet_id" { type = string }
 variable "zones" {
-  type    = list(string)
-  default = ["1", "2", "3"]
+  description = "Availability zones for the nodes. Empty = no zone pinning (any capacity in the region). Not every subscription gets every zone for every VM size."
+  type        = list(string)
+  default     = []
 }
 variable "api_authorized_ip_ranges" { type = list(string) }
 variable "cluster_admin_principal_ids" {
@@ -95,7 +96,7 @@ resource "azurerm_kubernetes_cluster" "this" {
     name                        = "system"
     vm_size                     = var.system_vm_size
     vnet_subnet_id              = var.subnet_id
-    zones                       = var.zones
+    zones                       = length(var.zones) > 0 ? var.zones : null
     node_count                  = var.system_node_count
     auto_scaling_enabled        = false
     os_sku                      = "AzureLinux"
@@ -161,7 +162,7 @@ resource "azurerm_kubernetes_cluster_node_pool" "spot" {
   kubernetes_cluster_id = azurerm_kubernetes_cluster.this.id
   vm_size               = var.spot_pool.vm_size
   vnet_subnet_id        = var.subnet_id
-  zones                 = var.zones
+  zones                 = length(var.zones) > 0 ? var.zones : null
   mode                  = "User"
   priority              = "Spot"
   eviction_policy       = "Delete"

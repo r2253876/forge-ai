@@ -142,6 +142,7 @@ module "aks_platform" {
   system_vm_size              = var.platform_vm_size
   spot_pool                   = local.showcase || !var.lab_spot_pool ? null : { vm_size = var.spot_vm_size, max_count = 2 }
   istio_revision              = var.istio_revision
+  zones                       = var.zones
   log_analytics_workspace_id  = local.law_id
   tags                        = merge(local.tags, { forge-role = "platform" })
 }
@@ -161,6 +162,7 @@ module "aks_apps" {
   system_vm_size             = "Standard_D2as_v5"
   spot_pool                  = { vm_size = var.spot_vm_size, max_count = 3 }
   istio_revision             = var.istio_revision
+  zones                      = var.zones
   log_analytics_workspace_id = local.law_id
   tags                       = merge(local.tags, { forge-role = "apps" })
 }
@@ -180,6 +182,7 @@ module "aks_dr" {
   system_vm_size = "Standard_D2as_v5"
   spot_pool      = { vm_size = var.spot_vm_size, max_count = 2 }
   istio_revision = var.istio_revision
+  zones          = var.dr_zones
   tags           = merge(local.tags, { forge-role = "dr" })
 }
 

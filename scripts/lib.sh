@@ -70,6 +70,14 @@ az_me() {
   export ME_ID ME_TYPE
 }
 
+# JSON list of availability zones from AZ_ZONES ("1,2,3" or empty = no zone pinning)
+zones_json() {
+  local z=() i
+  IFS=, read -ra raw <<<"${AZ_ZONES:-}"
+  for i in "${raw[@]}"; do i="${i// /}"; [ -n "$i" ] && z+=("\"$i\""); done
+  local IFS=,; printf '[%s]' "${z[*]}"
+}
+
 # JSON list of extra cluster admins (AZ_ADMIN_OBJECT_ID, comma-separated object IDs)
 admins_json() {
   local ids=() id

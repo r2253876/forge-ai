@@ -60,3 +60,13 @@ variable "extra_cluster_admin_ids" {
   type        = list(string)
   default     = []
 }
+variable "zones" {
+  description = "Availability zones for cluster nodes in var.location, e.g. [\"2\"]. Empty = no zone pinning."
+  type        = list(string)
+  default     = []
+}
+variable "dr_zones" {
+  description = "Availability zones for the DR cluster. Empty = no zone pinning."
+  type        = list(string)
+  default     = []
+}
