@@ -39,7 +39,6 @@ provider "aws" {
 data "aws_caller_identity" "current" {}
 
 locals {
-  issuer_host = trimsuffix(replace(var.platform_oidc_issuer, "https://", ""), "/")
   roles = {
     argocd = [
       "system:serviceaccount:argocd:argocd-application-controller",
@@ -55,6 +54,12 @@ resource "aws_iam_openid_connect_provider" "aks_platform" {
   client_id_list = ["sts.amazonaws.com"]
 }
 
+# Condition keys must name the provider exactly as IAM stored it. AKS issuer URLs end with "/",
+# which IAM keeps, so take the name from the provider's ARN instead of rebuilding it.
+locals {
+  issuer_key = element(split("oidc-provider/", aws_iam_openid_connect_provider.aks_platform.arn), 1)
+}
+
 data "aws_iam_policy_document" "trust" {
   for_each = local.roles
   statement {
@@ -65,12 +70,12 @@ data "aws_iam_policy_document" "trust" {
     }
     condition {
       test     = "StringEquals"
-      variable = "${local.issuer_host}:aud"
+      variable = "${local.issuer_key}:aud"
       values   = ["sts.amazonaws.com"]
     }
     condition {
       test     = "StringEquals"
-      variable = "${local.issuer_host}:sub"
+      variable = "${local.issuer_key}:sub"
       values   = each.value
     }
   }
