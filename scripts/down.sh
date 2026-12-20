@@ -52,7 +52,8 @@ if [ -n "$PLATFORM_AKS" ] && az aks show -g "$PLATFORM_RG" -n "$PLATFORM_AKS" >/
     kubectl delete "$kind" --all -A --wait=false >/dev/null 2>&1 || true
   done
   for _ in $(seq 1 60); do   # up to 15 minutes; databases take a while to delete
-    LEFT=$(kubectl get managed -o name 2>/dev/null | wc -l | tr -d ' ')
+    # No Crossplane providers installed = no 'managed' resource type: that means nothing to wait for.
+    LEFT=$( { kubectl get managed -o name 2>/dev/null || true; } | wc -l | tr -d ' ')
     [ "$LEFT" = "0" ] && break
     echo "   waiting for $LEFT cloud resources to be deleted..."; sleep 15
   done
@@ -65,7 +66,7 @@ fi
 # out of its delegated subnet before Terraform removes the network.
 CP_RG="rg-forge-$MODE-crossplane"
 if az group show -n "$CP_RG" >/dev/null 2>&1; then
-  PW_IDS=$(az resource list -g "$CP_RG" --tag pathwright=true --query "[].id" -o tsv)
+  PW_IDS=$(az resource list -g "$CP_RG" --tag pathwright=true --query "[].id" -o tsv 2>/dev/null || true)
   if [ -n "$PW_IDS" ]; then
     log "   deleting $(wc -l <<<"$PW_IDS" | tr -d ' ') Pathwright self-service resources (databases take a few minutes)"
     # shellcheck disable=SC2086  # one id per word
