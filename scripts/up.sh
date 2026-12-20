@@ -40,17 +40,17 @@ fi
 
 # ---- 1. Clouds in parallel ----
 log "creating Azure ($MODE) — log: $LOGDIR/azure.log"
-terraform -chdir="$AZ_DIR" apply -auto-approve -input=false "${AZ_VARS[@]}" >"$LOGDIR/azure.log" 2>&1 &
+run_logged azure "$LOGDIR/azure.log" terraform -chdir="$AZ_DIR" apply -auto-approve -input=false -no-color "${AZ_VARS[@]}" &
 AZ_PID=$!
 if [ "$MODE" = "showcase" ]; then
   log "creating AWS in parallel — log: $LOGDIR/aws.log"
-  terraform -chdir="$AWS_DIR" apply -auto-approve -input=false "${AWS_VARS[@]}" -var "extra_api_cidrs=$(ci_ips_json)" >"$LOGDIR/aws.log" 2>&1 &
+  run_logged aws "$LOGDIR/aws.log" terraform -chdir="$AWS_DIR" apply -auto-approve -input=false -no-color "${AWS_VARS[@]}" -var "extra_api_cidrs=$(ci_ips_json)" &
   AWS_PID=$!
 fi
-wait $AZ_PID || { tail -40 "$LOGDIR/azure.log"; die "Azure apply failed (run 'make down' to clean up a partial run)"; }
+wait $AZ_PID || { die "Azure apply failed (run 'make down' to clean up a partial run)"; }
 log "Azure ready ($(elapsed "$START"))"
 if [ "$MODE" = "showcase" ]; then
-  wait "$AWS_PID" || { tail -40 "$LOGDIR/aws.log"; die "AWS apply failed (run 'make down' to clean up a partial run)"; }
+  wait "$AWS_PID" || { die "AWS apply failed (run 'make down' to clean up a partial run)"; }
   log "AWS ready ($(elapsed "$START"))"
 fi
 
@@ -78,7 +78,7 @@ fi
 export KUBECONFIG="$STATE_DIR/kubeconfig"
 az aks get-credentials -g "$PLATFORM_RG" -n "$PLATFORM_AKS" --file "$KUBECONFIG" --overwrite-existing >/dev/null
 kubelogin convert-kubeconfig -l azurecli --kubeconfig "$KUBECONFIG"
-"$ROOT/scripts/register-clusters.sh" "$MODE"
+bash "$ROOT/scripts/register-clusters.sh" "$MODE"
 
 log "waiting for platform apps to sync (up to 10 min)"
 for _ in $(seq 1 40); do
@@ -89,7 +89,7 @@ for _ in $(seq 1 40); do
 done
 kubectl -n argocd get applications -o custom-columns=APP:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status || true
 
-[ "$MODE" = "showcase" ] && "$ROOT/scripts/traffic.sh" "$MODE" || true
+[ "$MODE" = "showcase" ] && bash "$ROOT/scripts/traffic.sh" "$MODE" || true
 
 date +%s > "$STATE_DIR/session-start-$MODE"
 # Session timer: the hourly "Session timer" workflow deletes this environment once it is older

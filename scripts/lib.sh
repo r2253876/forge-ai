@@ -86,4 +86,14 @@ admins_json() {
   local IFS=,; printf '[%s]' "${ids[*]}"
 }
 
+# Run a command, show its output live with a prefix and keep a copy in a log file.
+#   run_logged <prefix> <logfile> <command...>        (append with RUN_LOG_APPEND=1)
+run_logged() {
+  local prefix="$1" logfile="$2"; shift 2
+  local mode=">"; [ "${RUN_LOG_APPEND:-0}" = "1" ] && mode=">>"
+  if [ "$mode" = ">>" ]; then "$@" 2>&1 | tee -a "$logfile" | sed -u "s/^/[$prefix] /"
+  else "$@" 2>&1 | tee "$logfile" | sed -u "s/^/[$prefix] /"; fi
+  return "${PIPESTATUS[0]}"
+}
+
 elapsed() { local s=$(( $(date +%s) - $1 )); printf '%dm%02ds' $((s/60)) $((s%60)); }

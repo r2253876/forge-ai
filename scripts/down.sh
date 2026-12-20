@@ -87,15 +87,15 @@ if [ "$MODE" = "showcase" ]; then
     -var "owner_email=$OWNER_EMAIL" -var "platform_oidc_issuer=https://unused" -var "eks_cluster_name=unused" \
     >"$LOGDIR/federation-destroy.log" 2>&1 || warn "federation destroy reported errors (see log)"
   tf_init_aws "$AWS_DIR" "stack-aws-$MODE.tfstate"
-  terraform -chdir="$AWS_DIR" destroy -auto-approve -input=false "${AWS_VARS[@]}" >"$LOGDIR/aws-destroy.log" 2>&1 &
+  run_logged aws "$LOGDIR/aws-destroy.log" terraform -chdir="$AWS_DIR" destroy -auto-approve -input=false -no-color "${AWS_VARS[@]}" &
   AWS_PID=$!
 fi
-terraform -chdir="$AZ_DIR" destroy -auto-approve -input=false "${AZ_VARS[@]}" >"$LOGDIR/azure-destroy.log" 2>&1 \
+run_logged azure "$LOGDIR/azure-destroy.log" terraform -chdir="$AZ_DIR" destroy -auto-approve -input=false -no-color "${AZ_VARS[@]}" \
   || warn "Azure destroy reported errors (see $LOGDIR/azure-destroy.log)"
 if [ -n "${AWS_PID:-}" ]; then wait "$AWS_PID" || warn "AWS destroy reported errors (see $LOGDIR/aws-destroy.log)"; fi
 
 log "5/5 sweeping for leftovers"
-"$ROOT/scripts/sweep.sh" "$MODE" --delete || true
+bash "$ROOT/scripts/sweep.sh" "$MODE" --delete || true
 
 if [ -f "$STATE_DIR/session-start-$MODE" ]; then
   S=$(cat "$STATE_DIR/session-start-$MODE"); HOURS=$(awk "BEGIN{printf \"%.1f\", ($(date +%s)-$S)/3600 + 0.5}")
