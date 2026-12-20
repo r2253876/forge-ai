@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Create a Forge AI environment in one run.
-#   scripts/up.sh lab                 one AKS cluster                    ~ $0.25/hour
-#   scripts/up.sh showcase            platform + apps AKS, EKS           ~ $0.55/hour
-#   scripts/up.sh showcase --dr       ...plus the DR cluster in Hyderabad ~ $0.65/hour
+#   scripts/up.sh lab                 one AKS cluster                    ~ $0.16/hour
+#   scripts/up.sh showcase            platform + apps AKS, EKS           ~ $0.50/hour
+#   scripts/up.sh showcase --dr       ...plus the DR cluster in Hyderabad ~ $0.60/hour
 source "$(dirname "$0")/lib.sh"
 need terraform az aws kubectl helm jq kubelogin
 MODE="${1:-$FORGE_MODE}"; shift || true
@@ -97,7 +97,7 @@ date +%s > "$STATE_DIR/session-start-$MODE"
 az group update -n "$PLATFORM_RG" --output none \
   --set "tags.forge-started=$(date -u +%s)" "tags.forge-max-hours=${FORGE_MAX_HOURS:-4}" \
   || warn "could not set the session timer tags on $PLATFORM_RG"
-RATE=$([ "$MODE" = "lab" ] && echo 0.25 || { $DR && echo 0.65 || echo 0.55; })
+RATE=$([ "$MODE" = "lab" ] && echo 0.16 || { $DR && echo 0.60 || echo 0.50; })
 cat <<OUT
 
 Forge AI ($MODE) is up in $(elapsed "$START").   Estimated cost: about \$$RATE/hour while it exists.

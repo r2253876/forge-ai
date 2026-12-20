@@ -99,7 +99,7 @@ bash "$ROOT/scripts/sweep.sh" "$MODE" --delete || true
 
 if [ -f "$STATE_DIR/session-start-$MODE" ]; then
   S=$(cat "$STATE_DIR/session-start-$MODE"); HOURS=$(awk "BEGIN{printf \"%.1f\", ($(date +%s)-$S)/3600 + 0.5}")
-  RATE=$([ "$MODE" = "lab" ] && echo 0.25 || echo 0.60)
+  RATE=$([ "$MODE" = "lab" ] && echo 0.16 || echo 0.50)
   printf '\nSession: about %s hours (incl. start-up) × ~$%s/hour ≈ $%s estimated.\n' \
     "$HOURS" "$RATE" "$(awk "BEGIN{printf \"%.2f\", $HOURS*$RATE}")"
   rm -f "$STATE_DIR/session-start-$MODE"

@@ -72,7 +72,7 @@ spec:
               namespaceSelector: { matchExpressions: [{ key: forge.io/tenant, operator: Exists }] }
       verifyImages:
         - imageReferences: ["ghcr.io/r2253876/*"]
-          mutateDigest: true
+          mutateDigest: false   # Kyverno allows true only with Enforce; switch both in Phase 5
           attestors:
             - entries:
                 - keyless:
